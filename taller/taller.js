@@ -42,6 +42,12 @@
     $('mSeg').querySelector('[data-m=modulos]').classList.toggle('hidden', !P.dueno || !P.venta);  // 🧩 solo con la venta prendida (CM → Apps → 🚲 → 🧩)
     $('mSeg').querySelector('[data-m=stock]').classList.toggle('hidden', !P.dueno && !tiene('stock'));  // G59d 📦: el equipo solo si el taller lo tiene
     ['usadas', 'tradein', 'pasaporte', 'domicilio', 'garantias', 'planes'].forEach((m) => $('mSeg').querySelector('[data-m=' + m + ']').classList.toggle('hidden', !P.dueno && !tiene(m === 'usadas' ? 'certificadas' : m === 'planes' ? 'plan_mant' : m)));  // G59e · G59f · G59i
+    // G176 🐞 #4: 🔧 mecánico = solo Hoy/Agenda/Reservas (+ Mensajes, Órdenes, Repuestos y Mi cuenta). Sin caja, cobros ni clientes (la base también lo bloquea: taller_oficina).
+    const MEC = P.puesto === 'mecanico';
+    document.body.classList.toggle('mec', MEC);
+    document.querySelector('nav.tabs [data-v=clientes]').classList.toggle('hidden', MEC);
+    document.querySelectorAll('#cAcc [data-m=caja]').forEach((b) => b.classList.toggle('hidden', MEC));
+    if (MEC) $('mSeg').querySelectorAll('button[data-m]').forEach((b) => { if (!['chat', 'ordenes', 'stock', 'cuenta'].includes(b.dataset.m)) b.classList.add('hidden'); });
   }
   // G59 🧩 ¿El taller puede usar este módulo? (venta apagada = todos lo tienen)
   const tiene = (k) => !!(P && P.modulos && P.modulos[k]);
@@ -76,7 +82,7 @@
     if (v === 'hoy') pintarHoy();
     if (v === 'agenda') cargarAgenda();
     if (v === 'reservas') cargarReservas();
-    if (v === 'clientes') cargarClientes();
+    if (v === 'clientes') { if (P && P.puesto === 'mecanico') { show('hoy'); return; } cargarClientes(); }
     if (v === 'mas') verMas(subMas);
   });
 
@@ -559,7 +565,7 @@
         (r.ingreso && r.ingreso.at && window.CFX_INGRESO ? CFX_INGRESO.acta(r.ingreso, { etiquetas: ING.etiquetas }) : '<p class="sub" style="margin:6px 0 0">Sin ingreso: marca lo que trae, cómo llega, N° de serie y firma.</p>') + '</div>' : '') +
       (trabajando ? '<div class="card"><h2>🔧 Estado del trabajo</h2><div class="btns" style="margin-top:0">' + (sig ? '<button id="dSig" data-e="' + sig[0] + '">' + sig[1] + '</button>' : '') +
         (['recibida', 'en_reparacion'].includes(r.estado) ? '<button class="alt" data-e="esperando_repuesto">📦 Esperando repuesto</button>' : '') +
-        (r.estado === 'lista' ? '<button class="okb" type="button" id="dCobrar">💵 Cobrar y entregar</button>' : '') +
+        (r.estado === 'lista' && P.puesto !== 'mecanico' ? '<button class="okb" type="button" id="dCobrar">💵 Cobrar y entregar</button>' : '') +
         (['recibida', 'en_reparacion', 'esperando_repuesto'].includes(r.estado) && r.abono_estado === 'sin_abono' ? '<button class="ghost" data-e="cancelada">❌ Anular</button>' : '') +
         (r.estado === 'confirmada' ? '<button class="danger" data-e="no_asistio">🚫 No llegó</button><button class="danger" data-e="cancelada">Cancelar (devolver abono)</button>' : '') + '</div></div>' +
         '<div class="card"><h2>🧾 Servicios y repuestos</h2><div class="items" id="dItems"></div>' +
@@ -798,6 +804,7 @@
     F[m]();
   }
   function verMas(m) {
+    if (m && P && P.puesto === 'mecanico' && !['chat', 'ordenes', 'stock', 'cuenta'].includes(m)) m = null;  // G176: el mecánico no abre caja/clientes/ajustes del taller
     $('mSeg').classList.add('hidden');
     if (!$('mBody').querySelector(':scope > .cfx-aj-w')) {
       $('mBody').innerHTML = '';
@@ -1929,17 +1936,23 @@
   }
 
   // ---- Equipo
+  const PUESTO = { mecanico: '🔧 Mecánico', recepcion: '🧾 Recepción' };
   function verEquipo() {
     const lim = P.plan.limites.equipo;
-    body().innerHTML = '<div class="card"><h2>👥 Equipo</h2><p class="muted" style="margin-top:0">Tus mecánicos o recepción con su propia cuenta: ven la agenda, revisan comprobantes y trabajan las reservas. ' +
+    body().innerHTML = '<div class="card"><h2>👥 Equipo</h2><p class="muted" style="margin-top:0">Tus mecánicos o recepción con su propia cuenta. 🔧 Mecánico: solo Hoy, Agenda y Reservas. 🧾 Recepción: además clientes y caja. ' +
       'No pueden cambiar tu perfil, horario, precios, links ni tu plan.</p><ul class="list">' +
-      P.equipo.map((p) => '<li><div class="grow"><b>' + esc(p.nombre) + '</b> <span class="pill">' + (p.rol === 'taller' ? '👑 Dueño' : '🔧 Equipo') + '</span>' + (p.suspendido ? ' <span class="pill bad">Suspendido</span>' : '') +
-        '<div class="sub">' + esc(p.email) + ' · visto ' + App.hace(p.visto_at) + '</div></div>' +
+      P.equipo.map((p) => '<li><div class="grow"><b>' + esc(p.nombre) + '</b> <span class="pill">' + (p.rol === 'taller' ? '👑 Dueño' : PUESTO[p.puesto] || PUESTO.recepcion) + '</span>' + (p.suspendido ? ' <span class="pill bad">Suspendido</span>' : '') +
+        '<div class="sub">' + esc(p.email) + ' · visto ' + App.hace(p.visto_at) + '</div>' +
+        (P.dueno && p.rol === 'equipo' ? '<select class="small" name="puesto" data-pu="' + p.id + '" aria-label="Puesto de ' + esc(p.nombre) + '" style="margin-top:6px;width:auto">' + Object.keys(PUESTO).map((k) => '<option value="' + k + '"' + (k === (p.puesto || 'recepcion') ? ' selected' : '') + '>' + PUESTO[k] + '</option>').join('') + '</select>' : '') + '</div>' +
         (P.dueno && p.rol === 'equipo' ? '<button class="small ' + (p.suspendido ? 'okb' : 'danger') + '" data-q="' + p.id + '" data-s="' + (p.suspendido ? 0 : 1) + '">' + (p.suspendido ? 'Reactivar' : 'Suspender') + '</button>' : '') + '</li>').join('') + '</ul>' +
       (P.dueno ? (lim > 0 ? '<h3>＋ Agregar persona <span class="sub">(' + P.uso.equipo + ' de ' + lim + ')</span></h3><div class="row"><div><label for="qN">Nombre</label><input id="qN" maxlength="80"></div>' +
-        '<div><label for="qE">Correo</label><input id="qE" type="email" autocomplete="off"></div></div><label for="qT">WhatsApp (para mandarle el acceso)</label><input id="qT" inputmode="tel">' +
+        '<div><label for="qE">Correo</label><input id="qE" type="email" autocomplete="off"></div></div>' +
+        '<label for="qP">Puesto</label><select id="qP" name="puesto"><option value="mecanico">🔧 Mecánico: solo Hoy, Agenda y Reservas (sin caja ni clientes)</option><option value="recepcion">🧾 Recepción: agenda, reservas, clientes y caja</option></select><label for="qT">WhatsApp (para mandarle el acceso)</label><input id="qT" inputmode="tel">' +
         '<div class="btns"><button id="qCrear">Crear cuenta</button></div><p class="err" id="qErr"></p>'
         : '<div class="aviso"><div class="grow">⭐ El equipo es una función Premium.</div><button class="small gold" data-m="plan">Ver Premium</button></div>') : '') + '</div>';
+    body().querySelectorAll('select[data-pu]').forEach((s) => s.onchange = async () => {
+      try { await rpc('taller_equipo_puesto', { p_id: s.dataset.pu, p_puesto: s.value }); toast('✅ Puesto: ' + PUESTO[s.value]); await cargarPanel(); verEquipo(); } catch (err) { toast(err.message); }
+    });
     body().onclick = async (e) => {
       const m = e.target.closest('[data-m]'); if (m && !m.closest('#mSeg')) { verMas(m.dataset.m); return; }
       const b = e.target.closest('[data-q]'); if (!b) return;
@@ -1952,6 +1965,9 @@
       bc.disabled = true; bc.textContent = 'Creando…';
       try {
         await App.crearCuenta(d);
+        await cargarPanel();
+        const np = (P.equipo || []).find((p) => p.email === d.email.toLowerCase());
+        if (np) await rpc('taller_equipo_puesto', { p_id: np.id, p_puesto: $('qP').value }).catch((e) => toast('⚠️ Puesto: ' + e.message));
         const msg = App.mensajeAcceso({ nombre: d.nombre.split(' ')[0], email: d.email, password: d.password, lugar: P.taller.nombre });
         await cargarPanel(); verEquipo();
         modal('<h2>✅ Cuenta creada</h2><p class="muted">Envíale sus datos de acceso:</p><pre class="link" style="white-space:pre-wrap;font:inherit">' + esc(msg) + '</pre>' +

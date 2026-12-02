@@ -12,7 +12,7 @@ create or replace function public.admin_email() returns text
 language sql immutable as $$ select 'juanjosuecastilloloyola@gmail.com'::text $$;
 
 create or replace function public.db_version() returns text
-language sql immutable as $$ select '2.81'::text $$;
+language sql immutable as $$ select '2.82'::text $$;
 
 -- Teléfono normalizado (solo números; celulares chilenos con 56 adelante).
 create or replace function public.tel_norm(t text) returns text
@@ -226,6 +226,21 @@ language sql stable security definer set search_path = '' as $$
   select p.taller_id from public.perfiles p join public.talleres t on t.id = p.taller_id
   where p.id = uid and p.rol in ('taller', 'equipo') and not p.suspendido and not t.suspendido
 $$;
+
+-- G176 🐞 BiciTaller #4: puesto del equipo. 'mecanico' = solo Hoy/Agenda/Reservas (sin caja, clientes ni estadísticas);
+-- 'recepcion' (o null, los de antes) = todo lo del equipo, como siempre.
+alter table public.perfiles add column if not exists puesto text;
+do $$ begin
+  alter table public.perfiles add constraint perfiles_puesto_check check (puesto is null or puesto in ('mecanico', 'recepcion'));
+exception when duplicate_object then null; end $$;
+-- Taller de quien llama SOLO si no es mecánico (caja, clientes, estadísticas). Validado aquí, no en la pantalla.
+create or replace function public.taller_oficina(uid uuid) returns uuid
+language sql stable security definer set search_path = '' as $$
+  select p.taller_id from public.perfiles p join public.talleres t on t.id = p.taller_id
+  where p.id = uid and p.rol in ('taller', 'equipo') and not p.suspendido and not t.suspendido
+    and (p.rol = 'taller' or coalesce(p.puesto, 'recepcion') <> 'mecanico')
+$$;
+revoke all on function public.taller_oficina(uuid) from public, anon, authenticated;
 
 -- Taller al que pertenece la persona (cualquier rol).
 create or replace function public.mi_taller() returns uuid
@@ -1337,7 +1352,7 @@ begin
   dueno := public.es_dueno(tid);
   return jsonb_build_object(
     'taller', to_jsonb(t) - 'aviso_venc_para' - 'aviso_vencido_para',
-    'dueno', dueno, 'hoy', hoy, 'premium', public.taller_es_premium(tid),
+    'dueno', dueno, 'puesto', (select case when p.rol = 'taller' then 'dueno' else coalesce(p.puesto, 'recepcion') end from public.perfiles p where p.id = auth.uid()), 'hoy', hoy, 'premium', public.taller_es_premium(tid),
     'plan', (select jsonb_build_object('codigo', codigo, 'nombre', nombre, 'limites', limites) from public.planes
              where codigo = case when public.taller_es_premium(tid) then 'taller_premium' else 'taller_free' end),
     'nota', public.nota_taller(tid),
@@ -1349,7 +1364,7 @@ begin
       'equipo', (select count(*) from public.perfiles where taller_id = tid and rol = 'equipo'),
       'clientes_cuenta', (select count(*) from public.perfiles where taller_id = tid and rol = 'cliente')),
     'equipo', (select coalesce(jsonb_agg(jsonb_build_object('id', p.id, 'nombre', coalesce(nullif(p.nombre, ''), p.email), 'email', p.email,
-                 'rol', p.rol, 'suspendido', p.suspendido, 'visto_at', p.visto_at) order by p.rol desc, p.created_at), '[]')
+                 'rol', p.rol, 'puesto', coalesce(p.puesto, 'recepcion'), 'suspendido', p.suspendido, 'visto_at', p.visto_at) order by p.rol desc, p.created_at), '[]')
                from public.perfiles p where p.taller_id = tid and p.rol in ('taller', 'equipo')),
     'links', case when dueno then (select coalesce(jsonb_agg(jsonb_build_object('slot', l.slot, 'monto', l.monto, 'url', l.url,
                  'texto', l.texto, 'banco', l.banco, 'activo', l.activo) order by l.slot), '[]') from public.links_pago l where l.taller_id = tid and l.tipo = 'abono') end,
@@ -1625,7 +1640,7 @@ end $$;
 -- Clientes del taller (por teléfono), con su nota y su historial.
 create or replace function public.taller_clientes() returns jsonb
 language sql stable security definer set search_path = '' as $$
-  with tid as (select public.taller_de(auth.uid()) as id),
+  with tid as (select public.taller_oficina(auth.uid()) as id),
   r as (
     select r.tel_norm, max(r.nombre) as nombre, max(r.telefono) as telefono, max(r.email) as email,
       count(*) filter (where r.estado = 'completada') as visitas, count(*) filter (where r.estado = 'no_asistio') as faltas,
@@ -1644,6 +1659,15 @@ language sql stable security definer set search_path = '' as $$
   where (select id from tid) is not null
 $$;
 
+-- G176: el dueño elige el puesto de cada persona del equipo.
+create or replace function public.taller_equipo_puesto(p_id uuid, p_puesto text) returns void
+language plpgsql security definer set search_path = '' as $$
+begin
+  if p_puesto not in ('mecanico', 'recepcion') then raise exception 'Puesto no válido'; end if;
+  update public.perfiles set puesto = p_puesto where id = p_id and rol = 'equipo' and public.es_dueno(taller_id);
+  if not found then raise exception 'Solo el dueño cambia el puesto de su equipo'; end if;
+end $$;
+
 create or replace function public.taller_equipo_suspender(p_id uuid, p_suspender boolean) returns void
 language plpgsql security definer set search_path = '' as $$
 begin
@@ -1655,7 +1679,7 @@ end $$;
 -- Estadísticas (Premium).
 create or replace function public.taller_estadisticas() returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare tid uuid := public.taller_de(auth.uid());
+declare tid uuid := public.taller_oficina(auth.uid());
 begin
   if tid is null then raise exception 'Sin acceso'; end if;
   -- Gratis: un adelanto del mes (para que vean lo que tendrían con Premium).
@@ -1725,7 +1749,7 @@ end $$;
 -- G91 📊 Reporte para descargar (CSV/Excel): cada cobro de la Caja entre 2 fechas (máx. 1 año). Premium (como las estadísticas).
 create or replace function public.taller_reporte(p_desde date, p_hasta date) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare tid uuid := public.taller_de(auth.uid());
+declare tid uuid := public.taller_oficina(auth.uid());
 begin
   if tid is null then raise exception 'Sin acceso'; end if;
   if not coalesce((public.limite_taller(tid, 'estadisticas'))::boolean, false) then raise exception 'Los reportes para descargar son de ⭐ Premium'; end if;
@@ -2265,7 +2289,7 @@ grant execute on function
   public.taller_reservas(date, date, text[], uuid), public.taller_comprobante(uuid), public.taller_revisar(uuid, boolean, text),
   public.taller_estado(uuid, text), public.taller_trabajo(uuid, jsonb, text, text, uuid, date),
   public.taller_reserva_manual(date, text, uuid, text, text, text, text, boolean), public.taller_devuelto(uuid),
-  public.taller_calificar(uuid, int, text), public.taller_clientes(), public.taller_equipo_suspender(uuid, boolean),
+  public.taller_calificar(uuid, int, text), public.taller_clientes(), public.taller_equipo_suspender(uuid, boolean), public.taller_equipo_puesto(uuid, text),
   public.taller_estadisticas(), public.taller_reporte(date, date), public.taller_recordatorios(), public.taller_limpiar_comprobantes(),
   public.premium_pagar(text, text, boolean), public.mi_pago_pendiente(),
   public.admin_resumen(), public.admin_talleres(), public.admin_clientes(), public.admin_premium(text, uuid, int, text),
@@ -10973,7 +10997,7 @@ revoke all on function public.caja_hoy(uuid) from public, anon, authenticated;
 -- 🛒 Venta de mostrador (sin orden): repuestos/accesorios/servicios. Baja el stock si tiene 📦.
 create or replace function public.taller_caja_vender(p_items jsonb, p_medio text, p_nombre text) returns uuid
 language plpgsql security definer set search_path = '' as $$
-declare tid uuid := public.taller_de(auth.uid()); its jsonb; tot int; st boolean; nid uuid; bajos text;
+declare tid uuid := public.taller_oficina(auth.uid()); its jsonb; tot int; st boolean; nid uuid; bajos text;
 begin
   if tid is null then raise exception 'Sin acceso'; end if;
   if p_medio not in ('efectivo', 'transferencia', 'tarjeta') then raise exception 'Elige cómo pagó'; end if;
@@ -11004,7 +11028,7 @@ end $$;
 -- 💵 Cobrar una orden lista (o ya entregada sin cobrar): a pagar = total − abono. Si estaba lista, queda 🎉 entregada.
 create or replace function public.taller_caja_cobrar(p_reserva uuid, p_medio text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare tid uuid := public.taller_de(auth.uid()); r public.reservas; monto int;
+declare tid uuid := public.taller_oficina(auth.uid()); r public.reservas; monto int;
 begin
   if tid is null then raise exception 'Sin acceso'; end if;
   if p_medio not in ('efectivo', 'transferencia', 'tarjeta') then raise exception 'Elige cómo pagó'; end if;
@@ -11022,7 +11046,7 @@ end $$;
 -- 🧾 Caja del día: cobros, total por medio y órdenes por cobrar.
 create or replace function public.taller_caja(p_fecha date) returns jsonb
 language plpgsql stable security definer set search_path = '' as $$
-declare tid uuid := public.taller_de(auth.uid()); f date;
+declare tid uuid := public.taller_oficina(auth.uid()); f date;
 begin
   if tid is null then raise exception 'Sin acceso'; end if;
   f := coalesce(p_fecha, public.caja_hoy(tid));
@@ -11058,7 +11082,7 @@ end $$;
 -- G91 🧾 Anotar (o quitar, con '') el N° de la boleta del SII de un cobro: todo el equipo.
 create or replace function public.taller_caja_boleta(p_id uuid, p_folio text) returns jsonb
 language plpgsql security definer set search_path = '' as $$
-declare tid uuid := public.taller_de(auth.uid()); f text := nullif(regexp_replace(coalesce(p_folio, ''), '\D', '', 'g'), '');
+declare tid uuid := public.taller_oficina(auth.uid()); f text := nullif(regexp_replace(coalesce(p_folio, ''), '\D', '', 'g'), '');
 begin
   if tid is null then raise exception 'Sin acceso'; end if;
   if f is not null and length(f) > 10 then raise exception 'El N° de boleta tiene hasta 10 dígitos'; end if;

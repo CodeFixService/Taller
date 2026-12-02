@@ -1,6 +1,6 @@
 {
-  "version": "3.74",
-  "bd": "2.81",
-  "notas": "🎨 G173 (núcleo 3.64): en computador, el botón + del menú (Premium) ya no muestra un cuadrado dentro del círculo.",
+  "version": "3.75",
+  "bd": "2.82",
+  "notas": "🔧 G176 (falla #4): Equipo con puesto. 🔧 Mecánico ve solo Hoy, Agenda y Reservas (sin caja, cobros ni clientes; la base lo valida). 🧾 Recepción sigue como antes. Dueño: Más → 👥 Equipo → elegir puesto. ⬆️ Actualizar base (2.82).",
   "funcion": "2.4"
 }
