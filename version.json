@@ -1,6 +1,6 @@
 {
-  "version": "3.75",
+  "version": "3.76",
   "bd": "2.82",
-  "notas": "🔧 G176 (falla #4): Equipo con puesto. 🔧 Mecánico ve solo Hoy, Agenda y Reservas (sin caja, cobros ni clientes; la base lo valida). 🧾 Recepción sigue como antes. Dueño: Más → 👥 Equipo → elegir puesto. ⬆️ Actualizar base (2.82).",
+  "notas": "🎨 G177 (núcleo 3.67): en computador ya no aparece el botón + redondo del menú lateral (se veía como un recuadro); si el + era un botón de la app, queda como una fila más con su nombre. En celular sigue igual.",
   "funcion": "2.4"
 }
