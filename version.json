@@ -1,6 +1,6 @@
 {
-  "version": "3.78",
+  "version": "3.79",
   "bd": "2.82",
-  "notas": "🎨 G177 (núcleo 3.69): en computador el botón + del menú va sin fondo ni marco (solo el signo +, del color de la app), así no queda ningún recuadro. En celular sigue igual.",
+  "notas": "🎨 G178 (núcleo 3.70): en computador el botón + del menú vuelve a ser el círculo del color de la app (el + con el color del ajuste), limpio: sin la sombra difuminada ni el recuadro. En celular sigue igual.",
   "funcion": "2.4"
 }
