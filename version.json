@@ -1,6 +1,6 @@
 {
-  "version": "3.81",
+  "version": "3.82",
   "bd": "2.82",
-  "notas": "🎨 Ícono: el ingreso y la barra de arriba muestran el ícono nuevo de la app (o tu logo si lo subiste); las otras apps de CodeFix se ven con su ícono real.",
+  "notas": "🔎 Buscar y filtrar: Reservas (los 12 estados, servicio, abono; elegir un estado abre su bandeja), Clientes, Órdenes, Caja, Repuestos, Usadas, Pasaportes, Planes y Garantías con la misma barra.",
   "funcion": "2.4"
 }

@@ -51,13 +51,11 @@
       <div class="row"><div><label for="nEmail">Correo del dueño</label><input id="nEmail" type="email" autocomplete="off"></div><div><label for="nTel">WhatsApp</label><input id="nTel" inputmode="tel"></div></div>
       <label for="nPass">Contraseña inicial</label><input id="nPass" autocomplete="off">
       <div class="btns"><button id="nCrear">Crear taller</button></div><p class="err" id="nErr"></p></details>
-    <input id="tBuscar" placeholder="Buscar taller…" aria-label="Buscar taller" style="margin-bottom:10px">
-    <div class="seg" id="tSeg"><button data-f="" class="on">Todos</button><button data-f="premium">⭐ Premium</button><button data-f="free">Gratis</button><button data-f="vence">⏳ Por vencer</button><button data-f="solos">🆕 Se registraron solos</button><button data-f="inactivos">💤 Sin actividad 7 días</button><button data-f="suspendidos">⛔ Suspendidos</button></div>
+    <div id="fxTal"></div>
     <div class="grid" id="tLista"></div>
   </section>
   <section class="view" id="v-clientes">
-    <input id="cBuscar" placeholder="Buscar cliente…" aria-label="Buscar cliente" style="margin-bottom:10px">
-    <select id="cTaller" aria-label="Filtrar por taller" style="margin-bottom:10px"></select>
+    <div id="fxCli"></div>
     <p class="sub" id="cCuenta"></p>
     <div class="card"><ul class="list" id="cLista"></ul></div>
   </section>
@@ -73,6 +71,7 @@
 <script src="../shared/vendor/supabase.js"></script>
 <script src="../shared/vendor/qrcode.js"></script>
 <script src="../shared/app.js?v=2.2"></script>
+<script src="../shared/filtro.js"></script>
 <script src="admin.js?v=2.2"></script>
 <script src="../shared/iconos.js"></script>
 <script src="../shared/instalar.js"></script>
@@ -88,7 +87,6 @@
 <script src="../shared/datos.js"></script>
 <script src="../shared/vitrina.js"></script>
 <script src="../shared/ui.js"></script>
-<script src="../shared/filtro.js"></script>
 <script src="../shared/limpiar.js"></script>
 </body>
 </html>

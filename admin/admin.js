@@ -54,7 +54,7 @@
   }
 
   /* ---------- Talleres ---------- */
-  let talleres = [], tFiltro = '';
+  let talleres = [];
   if (!socio) $('nPass').value = App.clave();
   document.querySelectorAll('.nRegalo').forEach((x) => { x.textContent = (pub.config || {}).dias_regalo_taller || 30; });
   // Registro abierto: link y QR para publicar (un mismo link sirve a talleres y ciclistas).
@@ -68,16 +68,18 @@
     try { talleres = await rpc('admin_talleres'); } catch (e) { $('tLista').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
     pintarTalleres();
   }
-  $('tBuscar').oninput = pintarTalleres;
-  $('tSeg').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; tFiltro = b.dataset.f; $('tSeg').querySelectorAll('button').forEach((x) => x.classList.toggle('on', x === b)); pintarTalleres(); };
+  // QA 1.8.24: barra universal (núcleo filtro.js) en vez del buscador + botones de filtro.
+  const fxA = (a) => Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k] == null ? '' : a[k])) + '"').join('');
+  let fxT = null, fxC = null;
   function pintarTalleres() {
-    const f = $('tBuscar').value.trim().toLowerCase(), semana = Date.now() - 7 * 864e5, enSiete = Date.now() + 7 * 864e5;
-    const l = talleres.filter((t) => (!f || (t.nombre + ' ' + t.email + ' ' + t.comuna + ' ' + t.dueno).toLowerCase().includes(f)) && (
-      !tFiltro || (tFiltro === 'premium' && t.premium) || (tFiltro === 'free' && !t.premium) || (tFiltro === 'suspendidos' && t.suspendido) || (tFiltro === 'solos' && t.autoregistro) ||
-      (tFiltro === 'vence' && t.premium && new Date(t.premium_hasta) < enSiete) || (tFiltro === 'inactivos' && (!t.visto_at || new Date(t.visto_at) < semana))));
+    const semana = Date.now() - 7 * 864e5, enSiete = Date.now() + 7 * 864e5;
+    const l = talleres;
     $('tLista').innerHTML = l.length ? l.map((t) => {
       const logo = /^data:image/.test(t.logo || '') ? 'background-image:url(\'' + t.logo + '\');' : '';
-      return '<div class="card"><div style="display:flex;gap:12px;align-items:flex-start"><div class="mini-logo" style="background-color:' + esc(t.color) + ';' + logo + '">' + (logo ? '' : esc(t.icono)) + '</div>' +
+      return '<div class="card" data-ta' + fxA({ plan: [t.premium ? 'premium' : 'free', t.premium && new Date(t.premium_hasta) < enSiete && 'vence'].filter(Boolean).join('|'),
+        act: [!t.visto_at || new Date(t.visto_at) < semana ? 'inactivo' : 'activo', t.suspendido && 'suspendido'].filter(Boolean).join('|'), origen: t.autoregistro ? 'solo' : t.referido_por ? 'referido' : 'admin',
+        abono: t.cobra_abono ? 'si' : 'no', comuna: t.comuna || '', fecha: t.created_at || '', nombre: t.nombre, reservas: t.reservas_mes || 0, clientes: t.clientes || 0,
+        buscar: [t.email, t.dueno, t.comuna].filter(Boolean).join(' ') }) + '><div style="display:flex;gap:12px;align-items:flex-start"><div class="mini-logo" style="background-color:' + esc(t.color) + ';' + logo + '">' + (logo ? '' : esc(t.icono)) + '</div>' +
         '<div class="grow"><b>' + esc(t.nombre) + '</b> ' + (t.premium ? '<span class="pill pro">PREMIUM</span>' : '<span class="pill">GRATIS</span>') + (t.suspendido ? ' <span class="pill bad">Suspendido</span>' : '') +
         (t.cobra_abono ? '' : ' <span class="pill warn">Sin link de abono</span>') + (t.autoregistro ? ' <span class="pill info">🆕 Se registró solo</span>' : '') +
         (t.referido_por ? ' <span class="pill">🤝 Invitado por ' + esc(t.referido_por) + '</span>' : '') + (t.invitados ? ' <span class="pill ok">🤝 Invitó a ' + t.invitados + '</span>' : '') +
@@ -94,6 +96,13 @@
         '<button class="small ' + (t.suspendido ? 'okb' : 'danger') + '" data-susp="' + t.id + '" data-s="' + (t.suspendido ? 0 : 1) + '">' + (t.suspendido ? 'Reactivar' : 'Suspender') + '</button>' +
         '<button class="small danger" data-del="' + t.id + '" data-n="' + esc(t.nombre) + '">🗑️</button></div></div>';
     }).join('') : '<p class="empty">No hay talleres aquí.</p>';
+    if (fxT) fxT.aplicar();
+    else if (window.CFX_FILTRO && l.length) fxT = CFX_FILTRO.montar($('fxTal'), { en: $('tLista'), items: '[data-ta]', buscar: 'Buscar taller…', clave: 'bt-adm-talleres', vacio: 'Ningún taller coincide',
+      grupos: [{ k: 'plan', t: 'Plan', op: [['premium', '⭐ Premium'], ['vence', '⏳ Premium por vencer (7 días)'], ['free', 'Gratis']] },
+        { k: 'act', t: 'Actividad', op: [['activo', 'Activos'], ['inactivo', '💤 Sin actividad (7 días)'], ['suspendido', 'Suspendidos']] },
+        { k: 'origen', t: 'Origen', op: [['solo', '🆕 Se registró solo'], ['referido', '🤝 Invitado'], ['admin', 'Creado por CodeFix']] },
+        { k: 'abono', t: 'Link de abono', op: [['si', 'Con link'], ['no', 'Sin link']] }, { k: 'comuna', t: 'Comuna', auto: true }],
+      fecha: true, orden: [['', 'Como vienen'], ['az', 'A–Z'], ['reservas', 'Más reservas del mes'], ['clientes', 'Más clientes']] });
   }
   $('tLista').onchange = async (e) => {
     const s = e.target.closest('[data-prem]'); if (!s || !s.value) return;
@@ -161,21 +170,23 @@
   let clientes = [];
   async function cargarClientes() {
     try { clientes = await rpc('admin_clientes'); } catch (e) { $('cLista').innerHTML = '<li class="err">' + esc(e.message) + '</li>'; return; }
-    const ts = Array.from(new Map(clientes.map((c) => [c.taller_id, c.taller])).entries());
-    const sel = $('cTaller').value;
-    $('cTaller').innerHTML = '<option value="">Todos los talleres</option>' + ts.map(([id, n]) => '<option value="' + id + '"' + (id === sel ? ' selected' : '') + '>' + esc(n) + '</option>').join('');
     pintarClientes();
   }
-  $('cBuscar').oninput = pintarClientes; $('cTaller').onchange = pintarClientes;
   function pintarClientes() {
-    const f = $('cBuscar').value.trim().toLowerCase(), t = $('cTaller').value;
-    const l = clientes.filter((c) => (!f || (c.nombre + ' ' + c.email + ' ' + c.telefono).toLowerCase().includes(f)) && (!t || c.taller_id === t));
+    const l = clientes;
     $('cCuenta').textContent = l.length + ' usuarios · ' + l.filter((c) => c.premium).length + ' Premium';
-    $('cLista').innerHTML = l.length ? l.slice(0, 500).map((c) => '<li><div class="grow"><b>' + esc(c.nombre || c.email) + '</b> ' + (c.rol === 'equipo' ? '<span class="pill info">Equipo</span> ' : '') + (c.premium ? '<span class="pill pro">PREMIUM</span> ' : '') +
+    $('cLista').innerHTML = l.length ? l.slice(0, 500).map((c) => '<li data-cl' + fxA({ rol: c.rol === 'equipo' ? 'equipo' : 'cliente', plan: c.premium ? 'premium' : 'free', est: c.suspendido ? 'suspendido' : 'activo',
+      tal: c.taller_id || '', fecha: c.visto_at || '', nombre: c.nombre || c.email || '', visitas: c.visitas || 0, buscar: [c.email, c.telefono, c.taller].filter(Boolean).join(' ') }) + '><div class="grow"><b>' + esc(c.nombre || c.email) + '</b> ' + (c.rol === 'equipo' ? '<span class="pill info">Equipo</span> ' : '') + (c.premium ? '<span class="pill pro">PREMIUM</span> ' : '') +
       (c.suspendido ? '<span class="pill bad">Suspendido</span> ' : '') + App.nota(c.nota) + '<div class="sub">' + esc(c.email) + ' · ' + esc(c.telefono) + ' · ' + esc(c.taller || '') + ' · ' + c.visitas + ' visitas · visto ' + App.hace(c.visto_at) +
       (c.premium ? ' · Premium hasta ' + new Date(c.premium_hasta).toLocaleDateString('es-CL') : '') + '</div></div>' +
       '<select data-cp="' + c.id + '" style="width:auto" aria-label="Acción"><option value="">Acción…</option><option value="30">⭐ +30 días</option><option value="90">⭐ +90 días</option><option value="0">Quitar Premium</option>' +
       '<option value="' + (c.suspendido ? 'react' : 'susp') + '">' + (c.suspendido ? 'Reactivar' : 'Suspender') + '</option>' + '<option value="del">🗑️ Eliminar</option>' + '</select></li>').join('') : '<li class="muted">Sin usuarios.</li>';
+    const opTal = (talleres.length ? talleres.map((t) => [t.id, t.nombre]) : []).concat(Array.from(new Map(clientes.map((c) => [c.taller_id, c.taller])).entries()).filter(([id]) => id && !talleres.some((t) => t.id === id)));
+    if (fxC) { fxC.aplicar(); return; }
+    if (window.CFX_FILTRO && l.length) fxC = CFX_FILTRO.montar($('fxCli'), { en: $('cLista'), items: '[data-cl]', buscar: 'Buscar usuario…', clave: 'bt-adm-clientes', vacio: 'Nadie coincide',
+      grupos: [{ k: 'rol', t: 'Rol', op: [['cliente', 'Clientes'], ['equipo', 'Equipo']] }, { k: 'plan', t: 'Plan', op: [['premium', '⭐ Premium'], ['free', 'Gratis']] },
+        { k: 'est', t: 'Cuenta', op: [['activo', 'Activa'], ['suspendido', 'Suspendida']] }, { k: 'tal', t: 'Taller', op: opTal }],
+      fecha: true, orden: [['', 'Como vienen'], ['az', 'A–Z'], ['visitas', 'Más visitas'], ['antiguo', 'Visto hace más tiempo']] });
   }
   $('cLista').onchange = async (e) => {
     const s = e.target.closest('[data-cp]'); if (!s || !s.value) return;
