@@ -122,5 +122,8 @@
 - 🙂 G148 (3.53, núcleo 3.43): perfiles sin ícono → foto o la letra del nombre (el ícono guardado se conserva, no se muestra).
 - 🔁 G162 (3.66 · bd 2.79, núcleo 3.56): módulo 'suscripciones' = 🔁 Compras recurrentes del NÚCLEO: Más (dueño, data-m=recurrentes) con taller_clientes + servicios; cliente: "Tus compras recurrentes" en el inicio. Ganchos cfx_negocio_nombre_app / cfx_recurrente_cliente_app (perfiles + talleres) en schema.sql. Prueba g162b.js.
 
+## 📱 G164 b (3.82 · bd 2.83, núcleo 3.82)
+- ✏️ Nombre propio de cada equipo (⚙️ Mi cuenta → Avanzado → 📱 Mis equipos → ✏️). 📱 Equipos extra a la venta: tarjeta **Más equipos conectados** arriba de 🧩 Módulos y en Mis equipos (+1/+3/+5, precio por equipo desde el CM, $500 por defecto). Todo en el núcleo (equipos.js, equipos.sql); la app no tiene código propio.
+
 ## 📱 G164 (3.72 · bd 2.81, núcleo 3.62)
 - Máx. equipos por cuenta (tope del CM → Control → 📱 Equipos, por defecto 3): núcleo equipos.js en el <head> + sql/equipos.sql (bloque núcleo de instalar.sql). Sin código propio de la app. Mi perfil → Avanzado → 📱 Mis equipos. Prueba SaaS/pruebas/g164.js.

@@ -1,6 +1,6 @@
 {
-  "version": "3.81",
-  "bd": "2.82",
-  "notas": "🎨 Ícono: el ingreso y la barra de arriba muestran el ícono nuevo de la app (o tu logo si lo subiste); las otras apps de CodeFix se ven con su ícono real.",
+  "version": "3.82",
+  "bd": "2.83",
+  "notas": "📱 Ponle nombre a cada equipo (✏️ en Mi cuenta → Mis equipos) y suma más equipos conectados desde 🧩 Módulos.",
   "funcion": "2.4"
 }

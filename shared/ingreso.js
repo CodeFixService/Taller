@@ -9,6 +9,7 @@
    CFX_INGRESO.nfc(url) → 📲 graba el link en una etiqueta NFC (Chrome Android).
    📳 Vibra al marcar. 🎙️ El dictado lo pone voz.js en las notas (si la app lo carga). Requiere CFX_CATALOGO para el autocompletar. */
 (function () {
+  const IC = (e, n, c) => (window.CodeFixIconos ? window.CodeFixIconos.ic(n, c) : e);  // QA 1.7: ícono escrito en el código (emoji si iconos.js aún no cargó)
   if (window.CFX_INGRESO) return;
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const vibrar = (ms) => { if (navigator.vibrate) try { navigator.vibrate(ms || 10); } catch (x) { /* sin vibración */ } };
@@ -110,17 +111,17 @@
     const ficha = o.ficha || [];
     el.innerHTML = '<div class="cfxi">' +
       (ficha.length ? '<div class="cfxi-grid">' + ficha.map((c, i) => '<div' + (c.ancho ? ' style="grid-column:1/-1"' : '') + '><label for="cfxiF' + i + '">' + esc(c.t) + '</label><input id="cfxiF' + i + '" data-f="' + esc(c.k) + '" maxlength="60" value="' + esc(D.ficha[c.k] || '') + '" placeholder="' + esc(c.ph || '') + '"></div>').join('') + '</div>' : '') +
-      (o.serie ? '<div><h3>🔢 N° de serie</h3><div class="cfxi-row"><input data-serie maxlength="60" autocapitalize="characters" placeholder="Bajo el pedalier" value="' + esc(D.serie) + '">' +
-        (puedeEscanear() ? '<button type="button" class="cfxi-b" data-scan>📷 Escanear</button>' : '') +
-        '<label class="cfxi-b">📸 Leer con foto<input type="file" accept="image/*" capture="environment" hidden data-ocr></label></div><p class="cfxi-sub" data-ocr-txt></p></div>' : '') +
+      (o.serie ? '<div><h3>' + IC('🔢 ', 'numeros') + 'N° de serie</h3><div class="cfxi-row"><input data-serie maxlength="60" autocapitalize="characters" placeholder="Bajo el pedalier" value="' + esc(D.serie) + '">' +
+        (puedeEscanear() ? '<button type="button" class="cfxi-b" data-scan>' + IC('📷 ', 'camara') + 'Escanear</button>' : '') +
+        '<label class="cfxi-b">' + IC('📸 ', 'camara') + 'Leer con foto<input type="file" accept="image/*" capture="environment" hidden data-ocr></label></div><p class="cfxi-sub" data-ocr-txt></p></div>' : '') +
       (acc.length ? '<div><h3>🎒 Trae</h3><p class="cfxi-sub">Marca lo que deja con la bici.</p><div class="cfxi-ch" data-acc>' + acc.map((a) => '<button type="button" aria-pressed="' + (D.accesorios.includes(a)) + '" data-a="' + esc(a) + '">' + esc(a) + '</button>').join('') +
         '<button type="button" data-otro-acc>＋ Otro</button></div></div>' : '') +
-      ((o.zonas || []).length ? '<div><h3>🔍 Cómo llega</h3><p class="cfxi-sub">Toca cada parte: ⬜ → ✅ bien → 🔧 revisar → ⚠️ dañado.</p><div class="cfxi-z">' +
+      ((o.zonas || []).length ? '<div><h3>' + IC('🔍 ', 'lupa') + 'Cómo llega</h3><p class="cfxi-sub">Toca cada parte: ' + IC('⬜', 'casilla', 'en') + ' → ' + IC('✅', 'ok', 'verde en') + ' bien → ' + IC('🔧', 'herramienta', 'en') + ' revisar → ' + IC('⚠️', 'alerta', 'ambar en') + ' dañado.</p><div class="cfxi-z">' +
         o.zonas.map((z) => '<button type="button" data-z="' + esc(z) + '"></button>').join('') + '</div></div>' : '') +
-      (o.fotos ? '<div><h3>📸 Fotos al recibir</h3><div class="cfxi-fotos" data-fotos></div><div class="cfxi-row" style="margin-top:6px"><label class="cfxi-b">📷 Sacar foto<input type="file" accept="image/*" capture="environment" hidden data-foto></label>' +
-        '<label class="cfxi-b">🖼️ De la galería<input type="file" accept="image/*" multiple hidden data-foto></label></div></div>' : '') +
-      '<div><label for="cfxiN"><b>📝 Notas</b> <span class="cfxi-sub">(rayones, detalles, lo que pidió)</span></label><textarea id="cfxiN" data-notas maxlength="600" rows="2">' + esc(D.notas) + '</textarea></div>' +
-      (o.firma ? '<div><h3>✍️ Firma del cliente</h3><p class="cfxi-sub">' + esc(o.textoFirma || 'Firma con el dedo: deja la bici con lo marcado arriba.') + '</p><div class="cfxi-firma" data-firma></div>' +
+      (o.fotos ? '<div><h3>' + IC('📸 ', 'camara') + 'Fotos al recibir</h3><div class="cfxi-fotos" data-fotos></div><div class="cfxi-row" style="margin-top:6px"><label class="cfxi-b">' + IC('📷 ', 'camara') + 'Sacar foto<input type="file" accept="image/*" capture="environment" hidden data-foto></label>' +
+        '<label class="cfxi-b">' + IC('🖼️ ', 'imagen') + 'De la galería<input type="file" accept="image/*" multiple hidden data-foto></label></div></div>' : '') +
+      '<div><label for="cfxiN"><b>' + IC('📝 ', 'lapiz') + 'Notas</b> <span class="cfxi-sub">(rayones, detalles, lo que pidió)</span></label><textarea id="cfxiN" data-notas maxlength="600" rows="2">' + esc(D.notas) + '</textarea></div>' +
+      (o.firma ? '<div><h3>' + IC('✍️ ', 'lapiz') + 'Firma del cliente</h3><p class="cfxi-sub">' + esc(o.textoFirma || 'Firma con el dedo: deja la bici con lo marcado arriba.') + '</p><div class="cfxi-firma" data-firma></div>' +
         '<div class="cfxi-row" style="margin-top:6px"><button type="button" class="cfxi-b" data-borrar-firma>↺ Borrar firma</button></div></div>' : '') +
       '<p class="cfxi-err" data-err></p></div>';
     const q = (s) => el.querySelector(s);
@@ -162,7 +163,7 @@
     });
     // 📸 fotos
     const maxF = +o.fotos || 0;
-    const pintaF = () => { const z = q('[data-fotos]'); if (!z) return; z.innerHTML = fotos.map((f, i) => '<figure><img alt="Foto ' + (i + 1) + '" src="' + f + '"><button type="button" data-quitar="' + i + '" aria-label="Quitar foto">✕</button></figure>').join(''); };
+    const pintaF = () => { const z = q('[data-fotos]'); if (!z) return; z.innerHTML = fotos.map((f, i) => '<figure><img alt="Foto ' + (i + 1) + '" src="' + f + '"><button type="button" data-quitar="' + i + '" aria-label="Quitar foto">' + IC('✕', 'cerrar', 'solo') + '</button></figure>').join(''); };
     el.querySelectorAll('[data-foto]').forEach((inp) => inp.addEventListener('change', async () => {
       const fs = Array.from(inp.files || []); inp.value = '';
       for (const f of fs) {
