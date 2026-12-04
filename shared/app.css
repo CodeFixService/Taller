@@ -256,3 +256,6 @@ body:has(> .flotante) main { padding-bottom: 76px; }
 
 /* G91 🚲 horario: las horas caben a 320 px */
 input[type=time].hora { min-width: 0; flex: 1 1 0; padding: 8px 4px; font-size: 15px; text-align: center; }
+
+/* Ícono real de la app (icons/icon-192.png) cuando el taller no tiene logo ni ícono propio: ingreso, cabecera y portada. */
+.logo.cfx-app-ico { background: #0b1020 url(../icons/icon-192.png) center / cover no-repeat !important; color: transparent; }

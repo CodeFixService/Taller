@@ -149,7 +149,10 @@
     if (!el || !t) return;
     const ok = /^data:image\/(jpeg|png|webp);base64,/.test(t.logo || '');
     el.style.backgroundImage = ok ? 'url("' + t.logo + '")' : '';
-    el.textContent = ok ? '' : (t.icono || '🚲');
+    // Sin logo ni ícono elegido (🚲 es el de fábrica): el ícono real de la app (icons/icon-192.png, app.css .cfx-app-ico).
+    const app = !ok && (!t.icono || t.icono === '🚲');
+    el.classList.toggle('cfx-app-ico', app);
+    el.textContent = ok || app ? '' : t.icono;
   }
 
   function friendly(err) {
