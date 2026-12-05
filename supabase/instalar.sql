@@ -16,7 +16,7 @@ create or replace function public.admin_email() returns text
 language sql immutable as $$ select 'juanjosuecastilloloyola@gmail.com'::text $$;
 
 create or replace function public.db_version() returns text
-language sql immutable as $$ select '2.83'::text $$;
+language sql immutable as $$ select '2.84'::text $$;
 
 -- Teléfono normalizado (solo números; celulares chilenos con 56 adelante).
 create or replace function public.tel_norm(t text) returns text
@@ -2579,8 +2579,13 @@ create or replace function public.cliente_estilo(p_color text, p_icono text, p_f
 language plpgsql security definer set search_path = '' as $$
 begin
   if not exists (select 1 from public.perfiles where id = auth.uid() and rol = 'cliente') then raise exception 'Solo clientes'; end if;
-  if not public.cliente_es_premium(auth.uid()) then raise exception 'Personalizar tu perfil es Premium'; end if;
-  update public.perfiles set color = nullif(p_color, ''), icono = nullif(p_icono, ''), foto = nullif(p_foto, ''),
+  if coalesce(p_color, '') <> '' and p_color !~* '^#[0-9a-f]{6}$' then raise exception 'Color no válido'; end if;
+  -- G185 c: el color es GRATIS para todos; foto, ícono y descripción siguen siendo Premium (sin Premium se guarda solo el color).
+  if not public.cliente_es_premium(auth.uid()) then
+    update public.perfiles set color = lower(nullif(p_color, '')) where id = auth.uid();
+    return;
+  end if;
+  update public.perfiles set color = lower(nullif(p_color, '')), icono = nullif(p_icono, ''), foto = nullif(p_foto, ''),
     descripcion = left(coalesce(p_descripcion, ''), 300) where id = auth.uid();
 end $$;
 
