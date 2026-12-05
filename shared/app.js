@@ -248,7 +248,7 @@
       return Object.assign(ad, {
         foto: () => cuenta.foto || '', guardarFoto: async (f) => estilo({ p_foto: f ? await comprimirLogo(f) : '' }),
         iconos: ['🚲', '🚴', '🚵', '🏔️', '⚡', '🏁', '😎', '💪'], icono: () => cuenta.icono || '',
-        colores: ['#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#d97706', '#334155', '#111827'], libre: false,
+        colores: ['#16a34a', '#0891b2', '#2563eb', '#7c3aed', '#db2777', '#dc2626', '#ea580c', '#d97706', '#334155', '#111827'], libre: true,
         color: () => cuenta.color || '', guardarColor: async (x) => { await estilo({ p_color: x }); tema(x); },
         bloqueo: (que) => (prem() ? '' : 'Personalizar tu perfil'),
         mejorar: () => { toast('⭐ Con Premium eliges tus colores, tu foto y una descripción'); location.hash = 'plan'; }
