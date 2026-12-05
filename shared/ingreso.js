@@ -103,6 +103,7 @@
 
   function montar(el, o) {
     o = o || {};
+    const CJ = !!window.CFX_CAJON;  // G186: con el cajón del núcleo (ui.js) las listas van plegadas
     const d0 = o.datos || {};
     const D = { ficha: Object.assign({}, d0.ficha || {}), accesorios: (d0.accesorios || []).slice(), estado: Object.assign({}, d0.estado || {}),
       serie: d0.serie || '', notas: d0.notas || '', firma: d0.firma || '' };
@@ -114,10 +115,11 @@
       (o.serie ? '<div><h3>' + IC('🔢 ', 'numeros') + 'N° de serie</h3><div class="cfxi-row"><input data-serie maxlength="60" autocapitalize="characters" placeholder="Bajo el pedalier" value="' + esc(D.serie) + '">' +
         (puedeEscanear() ? '<button type="button" class="cfxi-b" data-scan>' + IC('📷 ', 'camara') + 'Escanear</button>' : '') +
         '<label class="cfxi-b">' + IC('📸 ', 'camara') + 'Leer con foto<input type="file" accept="image/*" capture="environment" hidden data-ocr></label></div><p class="cfxi-sub" data-ocr-txt></p></div>' : '') +
-      (acc.length ? '<div><h3>🎒 Trae</h3><p class="cfxi-sub">Marca lo que deja con la bici.</p><div class="cfxi-ch" data-acc>' + acc.map((a) => '<button type="button" aria-pressed="' + (D.accesorios.includes(a)) + '" data-a="' + esc(a) + '">' + esc(a) + '</button>').join('') +
+      (acc.length && CJ ? '<div><h3>🎒 Trae</h3><div data-acc-cj></div></div>' : '') +
+      (acc.length && !CJ ? '<div><h3>🎒 Trae</h3><p class="cfxi-sub">Marca lo que deja con la bici.</p><div class="cfxi-ch" data-acc>' + acc.map((a) => '<button type="button" aria-pressed="' + (D.accesorios.includes(a)) + '" data-a="' + esc(a) + '">' + esc(a) + '</button>').join('') +
         '<button type="button" data-otro-acc>＋ Otro</button></div></div>' : '') +
-      ((o.zonas || []).length ? '<div><h3>' + IC('🔍 ', 'lupa') + 'Cómo llega</h3><p class="cfxi-sub">Toca cada parte: ' + IC('⬜', 'casilla', 'en') + ' → ' + IC('✅', 'ok', 'verde en') + ' bien → ' + IC('🔧', 'herramienta', 'en') + ' revisar → ' + IC('⚠️', 'alerta', 'ambar en') + ' dañado.</p><div class="cfxi-z">' +
-        o.zonas.map((z) => '<button type="button" data-z="' + esc(z) + '"></button>').join('') + '</div></div>' : '') +
+      ((o.zonas || []).length ? '<div><h3>' + IC('🔍 ', 'lupa') + 'Cómo llega</h3><div data-zonas><p class="cfxi-sub">Toca cada parte: ' + IC('⬜', 'casilla', 'en') + ' → ' + IC('✅', 'ok', 'verde en') + ' bien → ' + IC('🔧', 'herramienta', 'en') + ' revisar → ' + IC('⚠️', 'alerta', 'ambar en') + ' dañado.</p><div class="cfxi-z">' +
+        o.zonas.map((z) => '<button type="button" data-z="' + esc(z) + '"></button>').join('') + '</div></div></div>' : '') +
       (o.fotos ? '<div><h3>' + IC('📸 ', 'camara') + 'Fotos al recibir</h3><div class="cfxi-fotos" data-fotos></div><div class="cfxi-row" style="margin-top:6px"><label class="cfxi-b">' + IC('📷 ', 'camara') + 'Sacar foto<input type="file" accept="image/*" capture="environment" hidden data-foto></label>' +
         '<label class="cfxi-b">' + IC('🖼️ ', 'imagen') + 'De la galería<input type="file" accept="image/*" multiple hidden data-foto></label></div></div>' : '') +
       '<div><label for="cfxiN"><b>' + IC('📝 ', 'lapiz') + 'Notas</b> <span class="cfxi-sub">(rayones, detalles, lo que pidió)</span></label><textarea id="cfxiN" data-notas maxlength="600" rows="2">' + esc(D.notas) + '</textarea></div>' +
@@ -130,14 +132,25 @@
     // 🔍 zonas
     const pintaZ = (b) => { const s = ESTADOS[D.estado[b.dataset.z] || ''] || ESTADOS['']; b.innerHTML = '<span>' + s[0] + '</span><span>' + esc(b.dataset.z) + '<small>' + s[1] + '</small></span>'; b.setAttribute('aria-label', b.dataset.z + ': ' + s[1]); };
     el.querySelectorAll('[data-z]').forEach(pintaZ);
+    // G186 🗄️ listas en cajón (núcleo CFX_CAJON): "Trae" = casillas (varios) · "Cómo llega" = las partes dentro de un cajón con resumen.
+    let cjA = null, cjZ = null;
+    if (CJ && q('[data-acc-cj]')) cjA = window.CFX_CAJON.montar(q('[data-acc-cj]'), { titulo: 'Accesorios que deja', ico: 'bolsa', elegidos: D.accesorios, buscar: 'Buscar accesorio…',
+      antes: '<button type="button" class="cfxi-b" data-otro-acc>＋ Otro</button>', items: () => acc.map((a) => ({ id: a, t: a })),
+      resumen: (els) => els.length ? els.map((x) => x.t).join(', ') : 'Toca para marcar lo que trae',
+      alCambiar: (ids) => { D.accesorios = ids.slice(); vibrar(); } });
+    const resZ = () => { const c = { ok: 0, rev: 0, mal: 0 }; Object.values(D.estado).forEach((v) => { if (c[v] != null) c[v]++; });
+      const t = [c.ok ? c.ok + ' bien' : '', c.rev ? c.rev + ' revisar' : '', c.mal ? c.mal + ' dañado' + (c.mal > 1 ? 's' : '') : ''].filter(Boolean).join(' · ');
+      return t || 'Toca para revisar ' + o.zonas.length + ' partes'; };
+    if (CJ && q('[data-zonas]')) cjZ = window.CFX_CAJON.envolver(q('[data-zonas]'), { titulo: 'Estado de cada parte', ico: 'lupa', resumen: resZ, numero: () => Object.keys(D.estado).length });
     el.addEventListener('click', async (ev) => {
       const z = ev.target.closest('[data-z]');
-      if (z) { const k = z.dataset.z, i = CICLO.indexOf(D.estado[k] || ''); const n = CICLO[(i + 1) % CICLO.length]; if (n) D.estado[k] = n; else delete D.estado[k]; pintaZ(z); vibrar(n === 'mal' ? 30 : 10); return; }
+      if (z) { const k = z.dataset.z, i = CICLO.indexOf(D.estado[k] || ''); const n = CICLO[(i + 1) % CICLO.length]; if (n) D.estado[k] = n; else delete D.estado[k]; pintaZ(z); if (cjZ) cjZ.pintar(); vibrar(n === 'mal' ? 30 : 10); return; }
       const a = ev.target.closest('[data-a]');
       if (a) { const on = a.getAttribute('aria-pressed') !== 'true'; a.setAttribute('aria-pressed', on); const v = a.dataset.a; D.accesorios = D.accesorios.filter((x) => x !== v); if (on) D.accesorios.push(v); vibrar(); return; }
       if (ev.target.closest('[data-otro-acc]')) {
         const t = window.CFX_DIALOGO ? await window.CFX_DIALOGO.pedir('¿Qué otra cosa trae?', '', { si: 'Agregar' }) : null;
         const v = String(t || '').trim().slice(0, 40); if (!v || D.accesorios.includes(v)) return;
+        if (cjA) { if (!acc.includes(v)) acc.push(v); D.accesorios.push(v); cjA.poner(D.accesorios); vibrar(); return; }
         D.accesorios.push(v); const b = document.createElement('button'); b.type = 'button'; b.dataset.a = v; b.textContent = v; b.setAttribute('aria-pressed', 'true');
         ev.target.closest('[data-otro-acc]').before(b); vibrar(); return;
       }
