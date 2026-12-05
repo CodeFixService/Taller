@@ -114,7 +114,26 @@
     return '<div class="btns" style="margin-top:10px"><button class="small ghost" data-comp="' + r.id + '">👁️ Ver comprobante</button>' +
       '<button class="small okb" data-aprobar="' + r.id + '">Aprobar</button><button class="small danger" data-rechazar="' + r.id + '">Rechazar</button></div>';
   }
+  // G187 🔎 Buscador universal (núcleo buscar.js): pantallas, opciones del Más, órdenes/bicis y clientes.
+  function buscadorInicio() {
+    if (!window.CFX_BUSCAR || $('busUni')._cfxBus) return;
+    const mec = P && P.puesto === 'mecanico', lista = CFX_BUSCAR.lista;
+    CFX_BUSCAR.montar($('busUni'), {
+      texto: mec ? 'Buscar bicis, órdenes…' : 'Buscar bicis, clientes, ajustes…',
+      preparar: () => { if (!$('mBody').querySelector(':scope > .cfx-aj-w')) verMas(); },  // arma el Más (escondido) para buscar sus opciones
+      abrirMenu: () => show('mas'),
+      fuentes: [
+        { k: 'ordenes', t: 'Órdenes y reservas', ico: 'bici', buscar: lista(async () => ((await rpc('taller_reservas', { p_desde: App.sumarDias(P.hoy, -180), p_hasta: App.sumarDias(P.hoy, 60), p_estados: null, p_id: null })) || [])
+          .filter((r) => r.estado !== 'anulada').sort((a, b) => String(b.fecha).localeCompare(String(a.fecha)))
+          .map((r) => ({ t: (r.nombre || 'Cliente') + (r.bici ? ' · ' + r.bici : ''), d: App.fCorta(r.fecha) + ' · ' + (r.hora || '') + ' · ' + (r.servicio_nombre || '') + ' · ' + ((ESTADOS[r.estado] || [r.estado])[0] || ''),
+            extra: [r.telefono, r.email, r.estado].filter(Boolean).join(' '), ico: 'bici', accion: () => { volverA = 'hoy'; abrirDetalle(r.id); } }))) },
+        !mec && { k: 'clientes', t: 'Clientes', ico: 'usuario', buscar: lista(async () => ((await rpc('taller_clientes')) || []).map((c) => ({
+          t: c.nombre || 'Sin nombre', d: [c.telefono, c.visitas ? c.visitas + ' visita' + (c.visitas === 1 ? '' : 's') : ''].filter(Boolean).join(' · '), extra: c.email, ico: 'usuario', accion: () => show('clientes') }))) }
+      ].filter(Boolean)
+    });
+  }
   async function pintarHoy() {
+    buscadorInicio();
     try { await cargarPanel(); } catch (e) { /* sin red: usa lo último */ }
     const t = P.taller, hoy = P.hoy;
     // Lo que falta para recibir reservas online
