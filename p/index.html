@@ -32,7 +32,7 @@
     </div>
     <div class="card hidden" id="cUbi">
       <h2>📍 Verificar esta bici</h2>
-      <p class="sub" style="margin-top:0" id="uTxt">Comparte tu ubicación para verificarla. Si la bici tiene un aviso de su dueño, él y su taller reciben dónde está. Se borra a los 30 días.</p>
+      <p class="sub" style="margin-top:0" id="uTxt"><b>Al compartir tu ubicación se le envía al dueño de esta bici (y a su taller) para recuperarla.</b> Solo se comparte si tocas el botón; si no quieres, no pasa nada. No se guarda tu nombre ni tu teléfono y la ubicación se borra a los 30 días.</p>
       <div class="btns"><button type="button" id="bUbi">📍 Compartir ubicación</button></div>
     </div>
     <div class="card hidden" id="cDueno">
@@ -159,8 +159,7 @@
     if (wid !== null) navigator.geolocation.clearWatch(wid);
     wid = navigator.geolocation.watchPosition(llega, falla, { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 });
   };
-  $('bUbi').onclick = pedir;
-  pedir();
+  $('bUbi').onclick = pedir;  // G190: la ubicación se pide SOLO al tocar el botón, después de leer el aviso (antes se pedía sola al abrir)
   setTimeout(() => { if (!visto) manda(null); }, 6000);  // sin ubicación todavía: al menos "la escanearon"
   document.addEventListener('visibilitychange', () => { if (!document.hidden && visto) pedir(); });
 })();
