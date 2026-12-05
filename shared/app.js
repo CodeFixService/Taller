@@ -137,7 +137,10 @@
     });
   }
 
-  function tema(color) {
+  // G185: el equipo puede elegir SU color en este celular (🎨 Personalizar); manda sobre el del taller. El dueño cambia el del taller.
+  const colorPropio = () => { try { return cuenta && cuenta.rol === 'equipo' ? localStorage.getItem('bt:color:' + cuenta.id) || '' : ''; } catch (e) { return ''; } };
+  function tema(color) { marca(/^#[0-9a-f]{6}$/i.test(colorPropio()) ? colorPropio() : color); }
+  function marca(color) {
     if (!/^#[0-9a-f]{6}$/i.test(color || '')) return;
     const n = parseInt(color.slice(1), 16);
     const l = (0.299 * (n >> 16) + 0.587 * ((n >> 8) & 255) + 0.114 * (n & 255)) / 255;
@@ -254,6 +257,16 @@
     if (c.rol === 'admin') {
       return Object.assign(ad, { colores: COLORES, libre: true, color: () => ((publica && publica.config) || {}).color_app || '#16a34a', probarColor: tema,
         guardarColor: async (x) => { await rpc('admin_config_guardar', { p_clave: 'color_app', p_valor: x }); await cargarPublica(); tema(x); } });
+    }
+    // G185 🎨 Taller: el dueño cambia el color del taller (también su página de reservas); el equipo, el suyo en este celular.
+    if (c.rol === 'taller' || c.rol === 'equipo') {
+      const due = c.rol === 'taller', del = () => (cuenta && cuenta.taller && cuenta.taller.color) || '#16a34a';
+      return Object.assign(ad, { colores: COLORES, libre: true, probarColor: marca,
+        color: () => colorPropio() || del(),
+        guardarColor: async (x) => {
+          if (due) { await rpc('taller_guardar', { p: { color: x } }); await refrescar(); } else localStorage.setItem('bt:color:' + cuenta.id, x);
+          tema(x);
+        } });
     }
     return Object.assign(ad, { guardarColor: null });
   }
