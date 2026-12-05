@@ -1,6 +1,6 @@
 {
-  "version": "3.82",
+  "version": "3.83",
   "bd": "2.83",
-  "notas": "📱 Ponle nombre a cada equipo (✏️ en Mi cuenta → Mis equipos) y suma más equipos conectados desde 🧩 Módulos.",
-  "funcion": "2.4"
+  "funcion": "2.4",
+  "notas": "📱 Ponle nombre a cada equipo y suma más equipos conectados desde 🧩 Módulos · 🔎 buscar y filtrar en más pantallas."
 }

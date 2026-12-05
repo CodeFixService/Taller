@@ -18,6 +18,7 @@
   const ABONO = { pendiente: 'Abono pendiente', en_revision: 'Abono por revisar', pagado: 'Abono pagado', rechazado: 'Abono rechazado',
     devolver: '💸 Devolver abono', devuelto: 'Abono devuelto', saldo: 'Saldo a favor', perdido: 'Abono perdido', aplicado: 'Abono aplicado',
     sin_abono: 'Sin abono', no_pagado: 'No pagó' };
+  const sinEmoji = (t) => String(t).replace(/^[^\p{L}\p{N}]+/u, '');  // nombre legible para la barra (QA 1.8)
   const EN_TALLER = ['recibida', 'en_reparacion', 'esperando_repuesto', 'lista'];
   // G59 🧾 Checklist de revisión (FREE): cada toque cambia sin revisar → ✅ bien → 🔧 ajustado → 🔁 cambiar.
   const CHECK = [['frenos', 'Frenos'], ['cambios', 'Cambios'], ['ruedas', 'Ruedas'], ['neumaticos', 'Neumáticos'], ['cadena', 'Cadena'],
@@ -496,9 +497,25 @@
      RESERVAS (por estado) y DETALLE / TRABAJO
      ===================================================================== */
   let filtroR = 'revisar', listaR = [];
-  $('rSeg').onclick = (e) => { const b = e.target.closest('[data-f]'); if (b) { filtroR = b.dataset.f; cargarReservas(); } };
-  $('rBuscar').oninput = pintarReservas;
+  $('rSeg').onclick = (e) => { const b = e.target.closest('[data-f]'); if (!b) return; filtroR = b.dataset.f;
+    // Al cambiar de bandeja a mano, un estado elegido que no es de esa bandeja se suelta.
+    const v = fxR && fxR.estado.g.estado; if (v && BANDEJA_R[v] !== filtroR && !(v === 'cancelada' && filtroR === 'devolver')) { delete fxR.estado.g.estado; fxR.refrescar(); }
+    cargarReservas(); };
+  // QA 1.8.21: barra universal (núcleo filtro.js). Las bandejas quedan; un estado de otra bandeja la abre (Historial si es de las cerradas).
+  const BANDEJA_R = { en_revision: 'revisar', confirmada: 'proximas', recibida: 'taller', en_reparacion: 'taller', esperando_repuesto: 'taller', lista: 'taller', por_pagar: 'pagando',
+    completada: 'historial', no_asistio: 'historial', cancelada: 'historial', rechazada: 'historial', expirada: 'historial' };
+  let fxR = null;
+  function montarFxR() {
+    if (fxR || !window.CFX_FILTRO) return;
+    fxR = CFX_FILTRO.montar($('fxRes'), { en: $('rLista'), items: '[data-rx]', buscar: 'Buscar cliente o bici…', clave: 'bt-reservas', vacio: 'Ninguna reserva coincide',
+      grupos: [{ k: 'estado', t: 'Estado', op: Object.keys(ESTADOS).map((k) => [k, sinEmoji(ESTADOS[k][0])]) },
+        { k: 'serv', t: 'Servicio', op: servicios.map((x) => [x.id, x.nombre]), auto: true }, { k: 'abono', t: 'Abono', op: Object.keys(ABONO).map((k) => [k, sinEmoji(ABONO[k])]) }],
+      fecha: true, orden: [['', 'Como vienen'], ['antiguo', 'Más antiguas'], ['reciente', 'Más nuevas'], ['az', 'A–Z']],
+      alElegir: (k, v) => { if (k !== 'estado' || !v) return; const b = BANDEJA_R[v]; if (b && b !== filtroR && !(v === 'cancelada' && filtroR === 'devolver')) { filtroR = b; return cargarReservas(); } } });
+    const v = fxR.estado.g.estado; if (v && BANDEJA_R[v] && BANDEJA_R[v] !== filtroR && !(v === 'cancelada' && filtroR === 'devolver')) filtroR = BANDEJA_R[v];
+  }
   async function cargarReservas() {
+    montarFxR();
     $('rSeg').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b.dataset.f === filtroR));
     const hoy = P.hoy;
     try {
@@ -512,11 +529,13 @@
     pintarReservas();
   }
   function pintarReservas() {
-    const f = $('rBuscar').value.trim().toLowerCase();
-    const l = listaR.filter((r) => !f || (r.nombre + ' ' + r.telefono + ' ' + r.bici + ' ' + r.servicio_nombre).toLowerCase().includes(f));
-    $('rLista').innerHTML = l.length ? l.slice(0, 200).map((r) => tarjeta(r, r.estado === 'en_revision' ? botonesRevisar(r)
-      : r.abono_estado === 'devolver' ? '<div class="btns" style="margin-top:10px"><button class="small okb" data-devuelto="' + r.id + '">✓ Ya lo devolví</button></div>' : '')).join('')
+    const l = listaR;
+    const fx = (r) => { const a = { estado: r.estado, serv: r.servicio_id || '', abono: r.abono_estado || '', fecha: r.fecha + 'T' + (r.hora || '00:00'), reciente: Date.parse(r.created_at || r.fecha) || 0,
+      nombre: r.nombre || '', buscar: [r.telefono, r.bici, r.servicio_nombre, r.email].filter(Boolean).join(' ') }; return Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k])) + '"').join(''); };
+    $('rLista').innerHTML = l.length ? l.slice(0, 200).map((r) => '<div data-rx' + fx(r) + '>' + tarjeta(r, r.estado === 'en_revision' ? botonesRevisar(r)
+      : r.abono_estado === 'devolver' ? '<div class="btns" style="margin-top:10px"><button class="small okb" data-devuelto="' + r.id + '">✓ Ya lo devolví</button></div>' : '') + '</div>').join('')
       : '<p class="empty">Nada por aquí.</p>';
+    if (fxR) fxR.aplicar();
   }
   $('rLista').onclick = async (e) => {
     if (await accionesComunes(e)) return;
@@ -761,19 +780,25 @@
     try { clientes = await rpc('taller_clientes'); } catch (e) { $('cLista').innerHTML = '<li class="err">' + esc(e.message) + '</li>'; return; }
     pintarClientes();
   }
-  $('cBuscar').oninput = pintarClientes;
+  let fxC = null;  // QA 1.8.22: barra universal
   $('cLista').onclick = (e) => { const b = e.target.closest('[data-chat]'); if (b) App.abrirChat(T, b.dataset.chat, b.dataset.n); };
   function pintarClientes() {
-    const f = $('cBuscar').value.trim().toLowerCase();
-    const l = clientes.filter((c) => !f || (c.nombre + ' ' + c.telefono + ' ' + c.email).toLowerCase().includes(f));
+    const l = clientes;
+    const fx = (c) => { const a = { cuenta: c.cuenta ? 'app' : 'sin', marca: [c.premium && 'premium', c.faltas && 'faltas', !c.visitas && 'nuevo'].filter(Boolean).join('|'),
+      fecha: c.ultima || '', nombre: c.nombre || '', visitas: c.visitas || 0, gastado: c.gastado || 0, buscar: [c.telefono, c.email].filter(Boolean).join(' ') };
+      return Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k])) + '"').join(''); };
     $('cCuenta').textContent = clientes.length + ' clientes · ' + clientes.filter((c) => c.cuenta).length + ' con cuenta en la app';
-    $('cLista').innerHTML = l.length ? l.map((c) => '<li><div class="grow"><b>' + esc(c.nombre || 'Sin nombre') + '</b> ' + (c.cuenta ? '<span class="pill info">App</span> ' : '') +
+    $('cLista').innerHTML = l.length ? l.map((c) => '<li data-cl' + fx(c) + '><div class="grow"><b>' + esc(c.nombre || 'Sin nombre') + '</b> ' + (c.cuenta ? '<span class="pill info">App</span> ' : '') +
       (c.premium ? '<span class="pill pro">Premium</span> ' : '') + App.nota(c.nota) +
       '<div class="sub">' + esc(c.telefono || '') + ' · ' + c.visitas + ' visita' + (c.visitas === 1 ? '' : 's') + (c.faltas ? ' · 🚫 ' + c.faltas + ' falta' + (c.faltas > 1 ? 's' : '') : '') +
       (c.gastado ? ' · ' + plata(c.gastado) : '') + (c.ultima ? ' · última ' + App.fCorta(c.ultima) : '') + '</div></div>' +
       (c.cliente_id ? '<button class="small" data-chat="' + c.cliente_id + '" data-n="' + esc(c.nombre || '') + '">💬</button>' : '') +
       (c.telefono ? '<a class="btn small alt" target="_blank" rel="noopener" href="' + App.wa(c.telefono, 'Hola ' + (c.nombre || '').split(' ')[0] + ' 👋 Te escribimos de ' + P.taller.nombre + '.') + '">📲</a>' : '') + '</li>').join('')
-      : '<li class="muted">' + (f ? 'Nadie con ese dato.' : 'Tus clientes aparecen aquí cuando reservan.') + '</li>';
+      : '<li class="muted">Tus clientes aparecen aquí cuando reservan.</li>';
+    if (!fxC && window.CFX_FILTRO) fxC = CFX_FILTRO.montar($('fxCli'), { en: $('cLista'), items: '[data-cl]', buscar: 'Buscar cliente…', clave: 'bt-clientes', vacio: 'Ningún cliente coincide',
+      grupos: [{ k: 'cuenta', t: 'Cuenta', op: [['app', 'Con app'], ['sin', 'Sin app']] }, { k: 'marca', t: 'Marca', op: [['premium', 'Premium'], ['faltas', '🚫 Con faltas'], ['nuevo', 'Sin visitas aún']] }],
+      fecha: true, orden: [['', 'Como vienen'], ['az', 'A–Z'], ['visitas', 'Más visitas'], ['gastado', 'Más gastado'], ['antiguo', 'Última visita más antigua']] });
+    else if (fxC) fxC.aplicar();
   }
 
   /* =====================================================================
@@ -1147,6 +1172,13 @@
   }
   let cajaF = null;
   // G142 b 🧾 Órdenes y presupuestos (Más): recibir bici, armar presupuesto y ver las que están en el taller (tocar = abrir).
+  // QA 1.8.23: barra universal (núcleo filtro.js) en las listas de Más; se esconde con menos de 6.
+  const fxA = (a) => Object.keys(a).map((k) => ' data-cfx-' + k + '="' + esc(String(a[k] == null ? '' : a[k])) + '"').join('');
+  const fxMas = (id, en, items, cfg) => { const n = body().querySelector('#' + id); return window.CFX_FILTRO && n && en ? CFX_FILTRO.montar(n, Object.assign({ en, items, min: 6, vacio: 'Nada coincide' }, cfg)) : null; };
+  // Listas partidas en secciones (h3 + ul): una sección sin nada visible se esconde con su título.
+  const fxSecciones = (e) => body().querySelectorAll('ul.list').forEach((ul) => { const it = ul.querySelectorAll('[data-cfx-est]'); if (!it.length) return;
+    const nada = ![...it].some((x) => !x.classList.contains('cfx-fx-no')); ul.hidden = nada; const h = ul.previousElementSibling; if (h && h.tagName === 'H3') h.hidden = nada;
+    const d = ul.closest('details'); if (d) { d.hidden = nada; if (!nada && e && (e.q || Object.values(e.g || {}).some(Boolean))) d.open = true; } });
   async function verOrdenes() {
     body().innerHTML = '<div class="card"><div class="btns" style="margin-top:0"><button type="button" data-on="o">🚲 Recibir bici</button><button type="button" class="alt" data-on="p">💰 Presupuesto</button></div></div><div id="oLista"><p class="empty">Cargando…</p></div>';
     body().querySelectorAll('[data-on]').forEach((b) => { b.onclick = () => ordenNueva(b.dataset.on === 'p'); });
@@ -1154,9 +1186,13 @@
     try { L = await rpc('taller_reservas', { p_desde: App.sumarDias(P.hoy, -120), p_hasta: P.hoy, p_estados: EN_TALLER, p_id: null }); }
     catch (e) { $('oLista').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
     L = (L || []).sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)));
-    $('oLista').innerHTML = '<div class="card"><h2>En el taller (' + L.length + ')</h2>' + (L.length ? L.map((r) => '<button type="button" class="fila-o" data-oid="' + r.id + '" style="display:block;width:100%;text-align:left;margin-top:6px">' +
+    $('oLista').innerHTML = '<div class="card"><h2>En el taller (' + L.length + ')</h2><div id="fxOrd"></div>' + (L.length ? L.map((r) => '<button type="button" class="fila-o" data-oid="' + r.id + '"' +
+      fxA({ estado: r.estado, serv: r.servicio_id || '', fecha: r.created_at, nombre: r.nombre, monto: r.total || 0, buscar: [r.bici, r.servicio_nombre, r.telefono].filter(Boolean).join(' ') }) + ' style=""display:block;width:100%;text-align:left;margin-top:6px">' +
       '<b>' + esc(r.nombre) + '</b> · ' + esc((ESTADOS[r.estado] || [r.estado])[0]) + '<div class="sub">' + esc(r.servicio_nombre) + (r.bici ? ' · 🚲 ' + esc(r.bici) : '') + (r.total ? ' · ' + plata(r.total) : '') + (r.ingreso && r.ingreso.at ? ' · 📋 Ingreso' : '') + '</div></button>').join('')
       : '<p class="sub">No hay bicis en el taller.</p>') + '</div>';
+    fxMas('fxOrd', $('oLista').querySelector('.card'), '[data-oid]', { buscar: 'Buscar cliente o bici…', clave: 'bt-ordenes', vacio: 'Ninguna orden coincide',
+      grupos: [{ k: 'estado', t: 'Estado', op: EN_TALLER.map((k) => [k, sinEmoji(ESTADOS[k][0])]) }, { k: 'serv', t: 'Servicio', op: servicios.map((x) => [x.id, x.nombre]), auto: true }],
+      orden: [['', 'Recientes'], ['antiguo', 'Antiguas'], ['az', 'A–Z'], ['monto', 'Mayor total']] });
     $('oLista').querySelectorAll('[data-oid]').forEach((b) => { b.onclick = () => { if (hojaMas && hojaMas.h) try { hojaMas.h.cerrar(); } catch (x) { /* ya cerrada */ } volverA = 'hoy'; abrirDetalle(b.dataset.oid); }; });
   }
   async function verCaja() {
@@ -1173,7 +1209,8 @@
       '<div class="card"><h2>📊 Cierre del día</h2><label for="kF">Día</label><input type="date" id="kF" value="' + c.fecha + '" max="' + c.hoy + '">' +
         '<div class="stats" style="margin-top:10px;grid-template-columns:1fr 1fr">' + CAJA_M.map((x) => '<div class="card"><span>' + x[1] + '</span><b>' + plata(m[x[0]]) + '</b></div>').join('') +
         '<div class="card"><span>🧾 Total (' + m.n + ')</span><b>' + plata(m.total) + '</b></div></div>' +
-        (c.cobros.length ? '<ul class="list" id="kLista">' + c.cobros.map((k) => '<li><div class="grow"><b>' + plata(k.total) + '</b> · ' + medioDe(k.medio) +
+        (c.cobros.length ? '<div id="fxKaja"></div><ul class="list" id="kLista">' + c.cobros.map((k) => '<li data-k' + fxA({ medio: k.medio, tipo: k.reserva ? 'orden' : 'mostrador', monto: k.total || 0, nombre: k.nombre || '',
+          buscar: (k.items || []).map((i) => i.nombre).join(' ') + (k.boleta ? ' ' + k.boleta : '') }) + '><div class="grow"><b>' + plata(k.total) + '</b> · ' + medioDe(k.medio) +
           '<div class="sub">' + k.hora + ' · ' + esc(k.nombre || (k.reserva ? 'Orden' : 'Venta de mostrador')) + (k.reserva ? '' : ' · ' + esc(k.items.map((i) => i.nombre + (i.cant > 1 ? ' x' + i.cant : '')).join(', ').slice(0, 90))) + '</div>' +
           (k.boleta ? '<div class="sub">🧾 Boleta N° ' + esc(k.boleta) + '</div>' : '') + '</div>' +
           '<button class="small ' + (k.boleta ? 'ghost' : 'alt') + '" type="button" data-bol="' + k.id + '" aria-label="Boleta y comprobante">🧾</button>' +
@@ -1181,6 +1218,9 @@
           : '<p class="sub">' + (esHoy ? 'Todavía no hay cobros hoy.' : 'Sin cobros ese día.') + '</p>') +
         (c.cobros.length ? '<div class="btns"><button class="ghost" type="button" id="kCopiar">📋 Copiar cierre</button></div>' : '') + '</div>';
     const z = body();
+    fxMas('fxKaja', z.querySelector('#kLista'), 'li[data-k]', { buscar: 'Buscar movimiento…', clave: 'bt-caja', vacio: 'Ningún cobro coincide',
+      grupos: [{ k: 'medio', t: 'Medio', op: CAJA_M, auto: true }, { k: 'tipo', t: 'Tipo', op: [['orden', '🔧 Orden'], ['mostrador', '🛒 Mostrador']] }],
+      orden: [['', 'Por hora'], ['monto', 'Mayor monto']] });
     z.querySelector('#kF').onchange = (e) => { cajaF = e.target.value || null; verCaja(); };
     z.querySelector('#kVender').onclick = () => ventaMostrador(verCaja);
     const cp = z.querySelector('#kCopiar');
@@ -1295,26 +1335,31 @@
       return;
     }
     ST = s;
-    const bajos = porPedir(), f = (body().querySelector('#rBuscar') || {}).value || '';
+    const bajos = porPedir();
+    let fxRp = null;
     body().innerHTML = (bajos.length ? '<div class="aviso warn"><div class="grow">⚠️ ' + bajos.length + ' repuesto' + (bajos.length === 1 ? '' : 's') + ' por pedir.</div><button class="small" id="rPedido" type="button">🛒 Armar pedido</button></div>' : '') +
       '<div class="card"><h2>📦 Repuestos <span class="pill">' + s.repuestos.length + '</span></h2><p class="sub" style="margin-top:0">' + (window.CFX_TIPO ? CFX_TIPO.chip('producto') + ' ' : '') + 'Baja solo al entregar la orden (si el nombre es igual). Usa ➖ ➕ para corregir. ✏️ → 🛒 para mostrarlo en tu tienda.</p>' +
       (s.repuestos.some((x) => x.tienda) ? '<div class="aviso" style="margin-bottom:10px"><div class="grow">🛒 ' + s.repuestos.filter((x) => x.tienda).length + ' en tu tienda (tu página de reservas).</div><a class="btn small alt" target="_blank" rel="noopener" href="' + esc(App.ROOT + 't/?s=' + encodeURIComponent(P.taller.slug) + '#tienda') + '">👀 Ver</a></div>' : '') +
-      (s.repuestos.length > 8 ? '<input id="rBuscar" placeholder="🔎 Buscar repuesto" value="' + esc(f) + '">' : '') + '<ul class="list" id="rLista"></ul>' +
+      '<div id="fxRep"></div><ul class="list" id="rLista"></ul>' +
       '<div class="btns">' + (P.dueno ? '<button id="rNuevo" type="button">＋ Nuevo repuesto</button><button class="alt" id="rFab" type="button">✨ Repuestos de fábrica</button>' : '') +
       '<button class="ghost" id="rProv" type="button">🚚 Proveedores (' + s.proveedores.length + ')</button></div></div>';
     const pintar = () => {
-      const t = ((body().querySelector('#rBuscar') || {}).value || '').trim().toLowerCase();
-      const l = s.repuestos.filter((x) => !t || x.nombre.toLowerCase().includes(t));
+      const l = s.repuestos;
       body().querySelector('#rLista').innerHTML = l.length ? l.map((x) => {
         const bajo = x.minimo > 0 && x.stock <= x.minimo, pv = s.proveedores.find((p) => p.id === x.proveedor_id);
-        return '<li><div class="grow"><b>' + esc(x.nombre) + '</b> <span class="pill ' + (x.stock === 0 ? 'bad' : bajo ? 'warn' : 'ok') + '">' + x.stock + '</span>' + (x.tienda ? ' <span class="pill info" title="En tu tienda">🛒</span>' : '') +
+        return '<li data-rp' + fxA({ stock: x.stock === 0 ? 'sin' : bajo ? 'pedir' : 'ok', tienda: x.tienda ? 'si' : 'no', prov: x.proveedor_id || 'ninguno', nombre: x.nombre, precio: x.precio || 0, cuanto: x.stock }) +
+          '><div class="grow"><b>' + esc(x.nombre) + '</b> <span class="pill ' + (x.stock === 0 ? 'bad' : bajo ? 'warn' : 'ok') + '">' + x.stock + '</span>' + (x.tienda ? ' <span class="pill info" title="En tu tienda">🛒</span>' : '') +
           '<div class="sub">' + (P.dueno ? plata(x.precio) + ' · ' : '') + (x.minimo ? 'mínimo ' + x.minimo : 'sin mínimo') + (pv ? ' · 🚚 ' + esc(pv.nombre) : '') + '</div></div>' +
           '<button class="small ghost" data-mas="' + x.id + '" data-n="-1" aria-label="Restar uno">➖</button><button class="small ghost" data-mas="' + x.id + '" data-n="1" aria-label="Sumar uno">➕</button>' +
           (P.dueno ? '<button class="small ghost" data-ed="' + x.id + '" aria-label="Editar">✏️</button>' : '') + '</li>';
-      }).join('') : '<li class="muted">' + (t ? 'Nada con ese nombre.' : 'Agrega los repuestos que vendes, o toca ✨ para traer los típicos.') + '</li>';
+      }).join('') : '<li class="muted">Agrega los repuestos que vendes, o toca ✨ para traer los típicos.</li>';
+      if (fxRp) fxRp.aplicar();
     };
     pintar();
-    const rb = body().querySelector('#rBuscar'); if (rb) rb.oninput = pintar;
+    fxRp = fxMas('fxRep', body().querySelector('#rLista'), 'li[data-rp]', { buscar: 'Buscar repuesto…', clave: 'bt-repuestos', vacio: 'Ningún repuesto coincide',
+      grupos: [{ k: 'stock', t: 'Stock', op: [['pedir', '⚠️ Por pedir'], ['ok', 'OK'], ['sin', 'Sin stock']] }, { k: 'tienda', t: 'En tu tienda', op: [['si', '🛒 Sí'], ['no', 'No']] },
+        { k: 'prov', t: 'Proveedor', op: s.proveedores.map((x) => [x.id, x.nombre]).concat([['ninguno', 'Sin proveedor']]) }],
+      orden: [['', 'Como vienen'], ['az', 'A–Z'], ['cuanto', 'Menos stock', 'asc']].concat(P.dueno ? [['precio', 'Mayor precio']] : []) });
     body().onclick = async (e) => {
       const m = e.target.closest('[data-mas]');
       if (m) {
@@ -1427,11 +1472,13 @@
     if (s.bloqueado) { body().innerHTML = modOfrecer('certificadas', '🏷️ Bicis usadas certificadas', 'Revisa la bici en 50 puntos, súbele fotos y garantía, y publícala en tu página. Te escriben por WhatsApp para comprarla u ofertar.'); return; }
     const pub = s.bicis.filter((b) => b.estado === 'publicada').length;
     body().innerHTML = '<div class="card"><h2>🏷️ Bicis usadas <span class="pill">' + s.bicis.length + '</span></h2><p class="sub" style="margin-top:0">Revisa los 50 puntos, sube fotos y publícala: sale en tu página con su informe y garantía.</p>' +
-      '<ul class="list" id="uLista">' + (s.bicis.length ? s.bicis.map((b) => '<li class="clic" data-u="' + b.id + '">' +
+      '<div id="fxUs"></div><ul class="list" id="uLista">' + (s.bicis.length ? s.bicis.map((b) => '<li class="clic" data-u="' + b.id + '"' + fxA({ est: b.estado, nombre: b.titulo, precio: b.precio || 0 }) + '>' +
         (b.mini ? '<img alt="" src="' + esc(b.mini) + '" style="width:48px;height:48px;object-fit:cover;border-radius:10px;flex:none">' : '<span style="font-size:28px;flex:none">🚲</span>') +
         '<div class="grow"><b>' + esc(b.titulo) + '</b><div class="sub">' + (b.precio ? plata(b.precio) + ' · ' : '') + '🔍 ' + b.revisados + '/50</div></div>' +
         '<span class="pill ' + EST_U[b.estado][1] + '">' + EST_U[b.estado][0] + '</span></li>').join('') : '<li class="muted">Toca ＋ para inspeccionar tu primera bici usada.</li>') + '</ul>' +
       '<div class="btns"><button id="uNueva" type="button">＋ Nueva bici usada</button>' + (pub ? '<a class="btn ghost" target="_blank" rel="noopener" href="' + esc(linkReservas()) + '">👀 Ver en mi página</a>' : '') + '</div></div>';
+    fxMas('fxUs', body().querySelector('#uLista'), 'li[data-u]', { buscar: 'Buscar bici…', clave: 'bt-usadas', vacio: 'Ninguna bici coincide',
+      grupos: [{ k: 'est', t: 'Estado', op: Object.keys(EST_U).map((k) => [k, sinEmoji(EST_U[k][0])]) }], orden: [['', 'Como vienen'], ['az', 'A–Z'], ['precio', 'Mayor precio']] });
     body().onclick = (e) => {
       const u = e.target.closest('[data-u]'); if (u) { editarUsada(u.dataset.u); return; }
       if (e.target.closest('#uNueva')) editarUsada(null);
@@ -1570,17 +1617,17 @@
     if (s.bloqueado) { body().innerHTML = modOfrecer('pasaporte', '🪪 Pasaporte de la bici', 'Pégale un sticker QR al cuadro: guarda el historial de mantenciones y el dueño. Si se la roban, quien la escanee ve “REPORTADA COMO ROBADA”.'); return; }
     const L = s.pasaportes;
     body().innerHTML = '<div class="card"><h2>🪪 Pasaportes <span class="pill">' + L.length + '</span></h2><p class="sub" style="margin-top:0">Cada bici con su sticker QR: historial, dueño y aviso de robo. Créalo desde la orden o aquí.</p>' +
-      (L.length > 6 ? '<input id="pBus" type="search" placeholder="🔍 Buscar bici, nº de serie o dueño" aria-label="Buscar pasaporte">' : '') +
-      '<ul class="list" id="pLista"></ul><div class="btns"><button id="pNuevo" type="button">＋ Nuevo pasaporte</button></div></div>';
+      '<div id="fxPas"></div><ul class="list" id="pLista"></ul><div class="btns"><button id="pNuevo" type="button">＋ Nuevo pasaporte</button></div></div>';
     const pintar = () => {
-      const f = (body().querySelector('#pBus') || { value: '' }).value.trim().toLowerCase();
-      const l = L.filter((x) => !f || (x.bici + ' ' + x.serie + ' ' + x.dueno + ' ' + x.telefono).toLowerCase().includes(f));
-      body().querySelector('#pLista').innerHTML = l.length ? l.map((x) => '<li class="clic" data-pa="' + x.id + '"><span style="font-size:26px;flex:none">' + (x.robada ? '🚨' : '🚲') + '</span>' +
+      const l = L;
+      body().querySelector('#pLista').innerHTML = l.length ? l.map((x) => '<li class="clic" data-pa="' + x.id + '"' + fxA({ est: x.robada ? 'robada' : 'ok', nombre: x.bici, servicios: x.servicios || 0,
+        buscar: [x.serie, x.dueno, x.telefono].filter(Boolean).join(' ') }) + '><span style="font-size:26px;flex:none">' + (x.robada ? '🚨' : '🚲') + '</span>' +
         '<div class="grow"><b>' + esc(x.bici) + '</b><div class="sub">' + esc([x.dueno, x.serie && 'Nº ' + x.serie].filter(Boolean).join(' · ')) + ' · 🔧 ' + x.servicios + '</div></div>' +
-        (x.robada ? '<span class="pill bad">' + 'Robada' + (x.visto_at ? ' · vista ' + esc(App.hace(x.visto_at)) : '') + '</span>' : '') + '</li>').join('') : '<li class="muted">' + (L.length ? 'Nada con esa búsqueda.' : 'Toca ＋ o abre una orden → 🪪 Pasaporte.') + '</li>';
+        (x.robada ? '<span class="pill bad">' + 'Robada' + (x.visto_at ? ' · vista ' + esc(App.hace(x.visto_at)) : '') + '</span>' : '') + '</li>').join('') : '<li class="muted">Toca ＋ o abre una orden → 🪪 Pasaporte.</li>';
     };
     pintar();
-    const bus = body().querySelector('#pBus'); if (bus) bus.oninput = pintar;
+    fxMas('fxPas', body().querySelector('#pLista'), 'li[data-pa]', { buscar: 'Buscar bici o dueño…', clave: 'bt-pasaportes', vacio: 'Ningún pasaporte coincide',
+      grupos: [{ k: 'est', t: 'Estado', op: [['ok', '🚲 Normal'], ['robada', '🚨 Robada']] }], orden: [['', 'Como vienen'], ['az', 'A–Z'], ['servicios', 'Más mantenciones']] });
     body().onclick = (e) => {
       const u = e.target.closest('[data-pa]'); if (u) { editarPasaporte(u.dataset.pa); return; }
       if (e.target.closest('#pNuevo')) editarPasaporte(null);
@@ -1668,7 +1715,8 @@
     try { PL = await rpc('taller_planes'); } catch (e) { body().innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
     if (PL.bloqueado) { body().innerHTML = modOfrecer('plan_mant', '🔁 Plan de mantención', 'Tus clientes pagan al mes y tienen visitas incluidas y descuento. Tú tienes plata segura cada mes y ellos vuelven siempre.'); return; }
     const S = PL.socios, pv = S.filter((s) => s.activa && s.dias <= 5 && s.dias >= -7), al = S.filter((s) => s.activa && s.dias > 5), ven = S.filter((s) => !s.activa || s.dias < -7);
-    const fila = (s) => '<li class="clic" data-so="' + s.id + '"><span style="font-size:24px;flex:none">' + (!s.vigente ? '⌛' : '🔁') + '</span>' +
+    const fila = (s) => '<li class="clic" data-so="' + s.id + '"' + fxA({ est: !s.activa || s.dias < -7 ? 'vencida' : s.dias <= 5 ? 'porvencer' : 'vigente', plan: s.plan_nombre || '', nombre: s.nombre,
+      buscar: [s.bici, s.telefono].filter(Boolean).join(' ') }) + '><span style="font-size:24px;flex:none">' + (!s.vigente ? '⌛' : '🔁') + '</span>' +
       '<div class="grow"><b>' + esc(s.nombre) + '</b><div class="sub">' + esc([s.plan_nombre, s.bici].filter(Boolean).join(' · ')) + '</div><div class="sub">' +
       esc(venceSocio(s)) + (s.vigente ? ' · quedan ' + s.quedan + ' de ' + s.visitas : '') + '</div></div>' +
       (s.activa && s.dias <= 5 && s.dias >= -7 && s.telefono ? '<a class="btn small alt" target="_blank" rel="noopener" data-sin-atras href="' + waSocio(s, s.dias < 0 ? 'tu plan ' + s.plan_nombre + ' venció el ' + App.fCorta(s.hasta) + '. ¿Lo renovamos? 🔁' : 'tu plan ' + s.plan_nombre + ' vence el ' + App.fCorta(s.hasta) + '. ¿Lo renovamos? 🔁') + '">📲 Avisar</a>' : '') + '</li>';
@@ -1678,11 +1726,13 @@
         (p.precio != null ? '<div><b style="white-space:nowrap">' + plata(p.precio) + '</b> al mes</div>' : '') + '<div class="sub">' + esc(planTxt(p)) + (p.activo ? '' : ' · ya no se vende') + '</div>' + (p.incluye ? '<div class="sub">' + esc(p.incluye) + '</div>' : '') +
         '</div><span class="pill">' + p.socios + ' 👤</span></li>').join('') + '</ul>' : '<p class="sub">' + (P.dueno ? 'Crea tu primer plan: ej. "Rodador" $15.000 al mes · 1 mantención + 10% de descuento.' : 'El dueño todavía no crea planes.') + '</p>') +
       (P.dueno ? '<div class="btns"><button id="plNuevo" type="button" class="' + (PL.planes.length ? 'alt' : '') + '">＋ Nuevo plan</button></div>' : '') + '</div>' +
-      '<div class="card"><h2>👤 Clientes con plan <span class="pill">' + S.filter((s) => s.vigente).length + ' al día</span></h2>' +
+      '<div class="card" id="soCard"><h2>👤 Clientes con plan <span class="pill">' + S.filter((s) => s.vigente).length + ' al día</span></h2><div id="fxSo"></div>' +
       (PL.cobrado_mes != null ? '<p class="sub" style="margin-top:0">💰 Cobrado este mes: <b>' + plata(PL.cobrado_mes) + '</b></p>' : '') +
       (S.length ? sec('⏳ Por vencer', pv) + sec('✅ Al día', al) + (ven.length ? '<details><summary class="sub">⌛ Vencidos o pausados (' + ven.length + ')</summary><ul class="list">' + ven.map(fila).join('') + '</ul></details>' : '')
         : '<p class="sub">' + (PL.planes.length ? 'Suma al primer cliente y cóbrale el mes.' : 'Primero crea un plan.') + '</p>') +
       (P.dueno && PL.planes.some((p) => p.activo) ? '<div class="btns"><button id="soNuevo" type="button">＋ Sumar cliente</button></div>' : '') + '</div>';
+    fxMas('fxSo', body().querySelector('#soCard'), 'li[data-so]', { buscar: 'Buscar cliente o bici…', clave: 'bt-planes', vacio: 'Ningún cliente coincide', alCambiar: fxSecciones,
+      grupos: [{ k: 'est', t: 'Estado', op: [['vigente', '✅ Al día'], ['porvencer', '⏳ Por vencer'], ['vencida', '⌛ Vencido o pausado']] }, { k: 'plan', t: 'Plan', op: PL.planes.map((x) => [x.nombre, x.nombre]), auto: true }] });
     body().onclick = (e) => {
       if (e.target.closest('a')) return;
       const pl = e.target.closest('[data-pl]'); if (pl) { editarPlanMant(PL.planes.find((p) => p.id === pl.dataset.pl)); return; }
@@ -1787,15 +1837,18 @@
     if (s.bloqueado) { body().innerHTML = modOfrecer('garantias', '🛡️ Garantías', 'Al entregar, le das garantía del trabajo, de los repuestos o de la bici usada. El cliente la ve en su link y la usa en 1 toque: tú recibes el aviso.'); return; }
     const L = s.garantias, rec = L.filter((g) => g.reclamo === 'abierto'), pv = L.filter((g) => g.reclamo !== 'abierto' && g.dias >= 0 && g.dias <= 15),
       vig = L.filter((g) => g.reclamo !== 'abierto' && g.dias > 15), ven = L.filter((g) => g.reclamo !== 'abierto' && g.dias < 0);
-    const fila = (g) => '<li class="clic" data-ga="' + g.id + '"><span style="font-size:24px;flex:none">' + (g.reclamo === 'abierto' ? '🔔' : g.dias < 0 ? '⌛' : '🛡️') + '</span>' +
+    const fila = (g) => '<li class="clic" data-ga="' + g.id + '"' + fxA({ est: g.reclamo === 'abierto' ? 'usada' : g.dias < 0 ? 'vencida' : g.dias <= 15 ? 'porvencer' : 'vigente', cubre: g.cubre, nombre: g.bici || 'Bici',
+      buscar: [g.nombre, g.telefono].filter(Boolean).join(' ') }) + '><span style="font-size:24px;flex:none">' + (g.reclamo === 'abierto' ? '🔔' : g.dias < 0 ? '⌛' : '🛡️') + '</span>' +
       '<div class="grow"><b>' + esc(g.bici || 'Bici') + '</b><div class="sub">' + esc([g.nombre, CUBRE[g.cubre]].filter(Boolean).join(' · ')) + '</div><div class="sub">' +
       (g.reclamo === 'abierto' ? '<b>Usó la garantía:</b> ' + esc(g.reclamo_nota) : esc(venceTxt(g))) + '</div></div>' +
       (g.reclamo !== 'abierto' && g.dias >= 0 && g.dias <= 15 && g.telefono ? '<a class="btn small alt" target="_blank" rel="noopener" data-sin-atras href="' + waGar(g, 'la garantía de tu ' + (g.bici || 'bici') + ' vence el ' + App.fCorta(g.hasta) + '. Si notas algo raro, tráela antes y te la revisamos sin costo') + '">📲 Avisar</a>' : '') + '</li>';
     const sec = (tit, l, vacio) => l.length ? '<h3>' + tit + ' <span class="pill">' + l.length + '</span></h3><ul class="list">' + l.map(fila).join('') + '</ul>' : (vacio ? '<p class="sub">' + vacio + '</p>' : '');
     body().innerHTML = '<div class="card"><h2>🛡️ Garantías <span class="pill">' + (L.length - ven.length) + ' vigente' + (L.length - ven.length === 1 ? '' : 's') + '</span></h2><p class="sub" style="margin-top:0">Dala desde la orden lista o entregada (🛡️ Garantía) o aquí. El cliente la ve en su link y la usa en 1 toque.</p>' +
-      sec('🔔 La usaron', rec) + sec('⏳ Por vencer', pv) + sec('✅ Vigentes', vig, L.length ? '' : 'Todavía no das garantías. Abre una orden lista → 🛡️ Garantía.') +
+      '<div id="fxGa"></div>' + sec('🔔 La usaron', rec) + sec('⏳ Por vencer', pv) + sec('✅ Vigentes', vig, L.length ? '' : 'Todavía no das garantías. Abre una orden lista → 🛡️ Garantía.') +
       (ven.length ? '<details><summary class="sub">⌛ Vencidas (' + ven.length + ')</summary><ul class="list">' + ven.map(fila).join('') + '</ul></details>' : '') +
       '<div class="btns"><button id="gNueva" type="button">＋ Nueva garantía</button></div></div>';
+    fxMas('fxGa', body().querySelector('#fxGa') && body().querySelector('#fxGa').parentNode, 'li[data-ga]', { buscar: 'Buscar bici o cliente…', clave: 'bt-garantias', vacio: 'Ninguna garantía coincide', alCambiar: fxSecciones,
+      grupos: [{ k: 'est', t: 'Estado', op: [['vigente', '✅ Vigente'], ['porvencer', '⏳ Por vencer'], ['vencida', '⌛ Vencida'], ['usada', '🔔 La usaron']] }, { k: 'cubre', t: 'Cubre', op: Object.keys(CUBRE).map((k) => [k, sinEmoji(CUBRE[k])]) }] });
     body().onclick = (e) => {
       if (e.target.closest('a')) return;
       const u = e.target.closest('[data-ga]'); if (u) { editarGarantia(u.dataset.ga); return; }
