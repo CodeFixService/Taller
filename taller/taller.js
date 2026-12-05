@@ -114,7 +114,7 @@
     return '<div class="btns" style="margin-top:10px"><button class="small ghost" data-comp="' + r.id + '">👁️ Ver comprobante</button>' +
       '<button class="small okb" data-aprobar="' + r.id + '">Aprobar</button><button class="small danger" data-rechazar="' + r.id + '">Rechazar</button></div>';
   }
-  // G187 🔎 Buscador universal (núcleo buscar.js): pantallas, opciones del Más, órdenes/bicis y clientes.
+  // G189 🔎 Buscador universal (núcleo buscar.js): pantallas, opciones del Más, órdenes/bicis y clientes.
   function buscadorInicio() {
     if (!window.CFX_BUSCAR || $('busUni')._cfxBus) return;
     const mec = P && P.puesto === 'mecanico', lista = CFX_BUSCAR.lista;

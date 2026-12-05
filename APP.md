@@ -2,7 +2,7 @@
 
 (Mapa completo pendiente: G42j.)
 
-- G187 (3.90 · núcleo 3.90): 🔎 buscador universal (CFX_BUSCAR) arriba de Hoy (#busUni, taller.js buscadorInicio): órdenes/bicis (taller_reservas −180/+60 días → abrirDetalle), clientes (no mecánico), Más vía preparar = verMas(). Prueba: SaaS/pruebas/g187.js bicitaller.
+- G189 (3.91 · núcleo 3.92): 🔎 buscador universal (CFX_BUSCAR) arriba de Hoy (#busUni, taller.js buscadorInicio): órdenes/bicis (taller_reservas −180/+60 días → abrirDetalle), clientes (no mecánico), Más vía preparar = verMas(). Prueba: SaaS/pruebas/g189.js bicitaller.
 
 - G95 (3.11 · bd 2.51): el taller parte FREE (premium_hasta null; dias_regalo_taller ya no se usa) · registro_info.prueba · 🎁 Probar Premium en la hoja de pago (núcleo) · talleres de antes anotados 1 vez (cfx_config g95_pruebas). Prueba: SaaS/pruebas/g95.js.
 
