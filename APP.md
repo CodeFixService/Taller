@@ -134,3 +134,6 @@
 
 ## 🛒 G194 (3.96, núcleo 3.99)
 - Más → 💵 Caja → ＋ Nueva venta (taller.js ventaMostrador) = venta universal del núcleo (CFX_VENTA, igual a Despega) en una hoja: cajón con 🛠️ Servicios, Mis repuestos (con stock) y Repuestos de fábrica (precio sugerido), Otro, − cantidad +, precio con 🧮, efectivo/transferencia/tarjeta/📲 tarjeta (celular), vuelto, cliente, Cobrar → taller_caja_vender; después 🧾 Comprobante. La venta de antes queda como ventaMostradorVieja (solo si el núcleo no cargó). Pruebas g74a_caja.js, g32e.js.
+
+## 🧩 G195 (núcleo 4.00) módulos = derechos de uso
+Fichas en cfx_modulos_registro (bloque G195 al final de instalar.sql: cfx_modulos_fichas(lista, premium) + cfx_modulos_app lee el registro). Módulo nuevo → agregarlo a esa lista (llega APAGADO al precio general). Acceso SOLO con cfx_modulo_de. Precios/ofertas/cupones/regalos: CM → Control → 🧩 Módulos. (en supabase/schema.sql → node supabase/generar.mjs) ⭐ Premium de fábrica: presupuesto, aviso_lista, garantias (14 fichas).
