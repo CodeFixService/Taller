@@ -1292,8 +1292,38 @@
         entrega: suma > k.total ? 'Abono o descuento ya aplicado: −' + plata(suma - k.total) : '', boleta: folio ? { folio } : null });
     };
   }
-  // 🛒 Venta sin orden: ítems (mis repuestos/fábrica/servicios) → cobrar.
-  function ventaMostrador(luego) {
+  // G193 🛒 Venta de mostrador = la MISMA pantalla de venta de todas las apps (núcleo CFX_VENTA, modelo Caja de Despega):
+  // cajón con 🛠️ Servicios, 📦 Mis repuestos (con stock) y repuestos de fábrica por categoría · Otro · − cantidad + · precio con 🧮 · cómo pagó · vuelto · Cobrar.
+  async function ventaMostrador(luego) {
+    if (!window.CFX_VENTA || !window.CFX_MENU) return ventaMostradorVieja(luego);
+    if (tiene('stock') && !ST) await cargarStock().catch(() => null);
+    const h = CFX_MENU.hoja('🛒 Nueva venta');
+    const mios = new Set(ST ? ST.repuestos.map((x) => x.nombre.trim().toLowerCase()) : []);
+    const V = CFX_VENTA.montar(h.zona, { titulo: 'Servicios y repuestos', ico: 'herramienta', buscar: 'Buscar servicio o repuesto…', vacio: 'Agrega servicios en Más → Servicios',
+      items: () => servicios.filter((x) => x.activo).map((x) => ({ id: 's:' + x.id, t: x.nombre, cat: 'Servicios', precio: +x.precio || 0, sub: x.duracion ? x.duracion + ' min' : '' }))
+        .concat(ST ? ST.repuestos.map((x) => ({ id: 'r:' + x.id, t: x.nombre, cat: 'Mis repuestos', precio: +x.precio || 0, stock: +x.stock || 0 })) : [])
+        .concat(window.CFX_FABRICA ? CFX_FABRICA.REPUESTOS.filter((r) => !mios.has(String(r[0]).toLowerCase())).map((r) => ({ id: 'f:' + r[0], t: r[0], cat: 'Repuestos de fábrica', precio: +r[1] || 0, sub: 'Precio sugerido' })) : []),
+      medios: [['efectivo', 'Efectivo', 'billete'], ['transferencia', 'Transferencia', 'banco'], ['tarjeta', 'Tarjeta', 'tarjeta'], ['tap', 'Tarjeta (celular)', 'celular']],
+      cliente: { etiqueta: 'Cliente (opcional)' },
+      cobrar: async (v) => {
+        let m = v.medio;
+        if (m === 'tap') { const T = await cargarTap(), r = T && await T.cobrar(v.total, { titulo: 'Venta de mostrador' }); if (!T) throw new Error('Sin conexión: intenta de nuevo'); if (!r) return false; m = 'tarjeta'; }
+        const its = v.items.map((it) => ({ nombre: String(it.nombre).trim().slice(0, 100), cant: Math.max(+it.cant || 1, 1), precio: Math.max(Math.round(+it.precio || 0), 0) }));
+        const id = await rpc('taller_caja_vender', { p_items: its, p_medio: m, p_nombre: v.cliente });
+        return { id, m, its };
+      },
+      alCobrar: (v, r) => {
+        if (ST) cargarStock().then(() => V.pintar()).catch(() => {});
+        toast('✅ Venta cobrada ' + plata(v.total) + ' · ' + medioDe(r.m) + (v.vuelto ? ' · vuelto ' + plata(v.vuelto) : ''));
+        const pie = V.pie('<button type="button" class="cfx-vt-s" data-comp style="min-height:46px;border-radius:12px;font-weight:700">🧾 Comprobante de la venta</button>');
+        pie.querySelector('[data-comp]').onclick = async () => { const C = await cargarComprobante(); if (!C) { toast('No se pudo abrir el comprobante'); return; }
+          C.abrir({ negocio: P.taller.nombre, fecha: Date.now(), numero: String(r.id || '').slice(0, 6).toUpperCase(), cliente: v.cliente || '', items: r.its, total: v.total, medio: r.m }); };
+        if (luego) luego();
+      } });
+    return V;
+  }
+  // Venta de antes (solo si el núcleo no cargó).
+  function ventaMostradorVieja(luego) {
     const its = [{ nombre: '', cant: 1, precio: 0 }];
     const d = modal('<h2>🛒 Nueva venta</h2><div class="items" id="vItems"></div>' +
       '<div class="row" style="margin-top:6px"><select id="vAddS" aria-label="Agregar servicio"><option value="">＋ Servicio…</option>' + servicios.filter((s) => s.activo).map((s) => '<option value="' + s.id + '">' + esc(s.nombre) + ' · ' + plata(s.precio) + '</option>').join('') + '</select>' +

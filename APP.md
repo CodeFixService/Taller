@@ -131,3 +131,6 @@
 
 ## 📱 G164 (3.72 · bd 2.81, núcleo 3.62)
 - Máx. equipos por cuenta (tope del CM → Control → 📱 Equipos, por defecto 3): núcleo equipos.js en el <head> + sql/equipos.sql (bloque núcleo de instalar.sql). Sin código propio de la app. Mi perfil → Avanzado → 📱 Mis equipos. Prueba SaaS/pruebas/g164.js.
+
+## 🛒 G193 (3.96, núcleo 3.99)
+- Más → 💵 Caja → ＋ Nueva venta (taller.js ventaMostrador) = venta universal del núcleo (CFX_VENTA, igual a Despega) en una hoja: cajón con 🛠️ Servicios, Mis repuestos (con stock) y Repuestos de fábrica (precio sugerido), Otro, − cantidad +, precio con 🧮, efectivo/transferencia/tarjeta/📲 tarjeta (celular), vuelto, cliente, Cobrar → taller_caja_vender; después 🧾 Comprobante. La venta de antes queda como ventaMostradorVieja (solo si el núcleo no cargó). Pruebas g74a_caja.js, g32e.js.
