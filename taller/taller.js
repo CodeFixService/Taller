@@ -631,7 +631,7 @@
       '<div class="btns">' + (r.telefono ? '<a class="btn small alt" target="_blank" rel="noopener" href="' + App.wa(r.telefono, 'Hola ' + r.nombre.split(' ')[0] + ' 👋 Te escribimos de ' + P.taller.nombre + ': ' +
         (msgCliente || '') + '\nTu reserva: ' + link + (r.tiene_codigo && conCodigo ? ' (ahí está tu 🔑 código para retirar)' : '')) + '">📲 WhatsApp</a>' : '') +
       (r.cliente_id ? '<button class="small ghost" id="dChat" type="button">💬 Chat</button>' : '') +  // G128 b: chat de la reserva (el mismo de Mensajes)
-      '<button class="small ghost" id="dLink">🔗 Enlace del cliente</button>' + (tiene('domicilio') && !['completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio'].includes(r.estado) ? '<button class="small ghost" id="dDom" type="button">🚐 ' + (r.domicilio ? 'Domicilio' : 'A domicilio') + '</button>' : '') + (tiene('pasaporte') ? '<button class="small ghost" id="dPas">🪪 Pasaporte</button>' : P.venta && r.bici ? '<button class="small ghost" type="button" data-sin-atras data-ofrecer="pasaporte">🪪 Pasaporte</button>' : '') + (r.estado === 'completada' && r.telefono && tiene('resenas') && P.taller.google_resenas ? '<a class="btn small ghost" id="dGoo" target="_blank" rel="noopener" href="' + esc(App.wa(r.telefono, 'Hola ' + String(r.nombre || '').split(' ')[0] + ' 👋 Gracias por confiar en ' + P.taller.nombre + ' 🚲 ¿Nos ayudas con una reseña en Google? Es 1 minuto: ' + P.taller.google_resenas)) + '">⭐ Pedir reseña</a>' : '') + (['lista', 'completada'].includes(r.estado) ? (tiene('garantias') ? '<button class="small ghost" id="dGar" type="button">🛡️ Garantía</button>' : P.venta ? '<button class="small ghost" type="button" data-sin-atras data-ofrecer="garantias">🛡️ Garantía</button>' : '') : '') + (r.tiene_comprobante ? '<button class="small ghost" data-comp="' + r.id + '">👁️ Comprobante</button>' : '') + '</div>' +
+      '<button class="small ghost" id="dLink">🔗 Enlace del cliente</button>' + (r.telefono && (tiene('puntos') || P.venta) ? '<button class="small ghost" id="dPts" type="button">🎟️ Puntos</button>' : '') + (tiene('domicilio') && !['completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio'].includes(r.estado) ? '<button class="small ghost" id="dDom" type="button">🚐 ' + (r.domicilio ? 'Domicilio' : 'A domicilio') + '</button>' : '') + (tiene('pasaporte') ? '<button class="small ghost" id="dPas">🪪 Pasaporte</button>' : P.venta && r.bici ? '<button class="small ghost" type="button" data-sin-atras data-ofrecer="pasaporte">🪪 Pasaporte</button>' : '') + (r.estado === 'completada' && r.telefono && tiene('resenas') && P.taller.google_resenas ? '<a class="btn small ghost" id="dGoo" target="_blank" rel="noopener" href="' + esc(App.wa(r.telefono, 'Hola ' + String(r.nombre || '').split(' ')[0] + ' 👋 Gracias por confiar en ' + P.taller.nombre + ' 🚲 ¿Nos ayudas con una reseña en Google? Es 1 minuto: ' + P.taller.google_resenas)) + '">⭐ Pedir reseña</a>' : '') + (['lista', 'completada'].includes(r.estado) ? (tiene('garantias') ? '<button class="small ghost" id="dGar" type="button">🛡️ Garantía</button>' : P.venta ? '<button class="small ghost" type="button" data-sin-atras data-ofrecer="garantias">🛡️ Garantía</button>' : '') : '') + (r.tiene_comprobante ? '<button class="small ghost" data-comp="' + r.id + '">👁️ Comprobante</button>' : '') + '</div>' +
       (r.estado === 'en_revision' ? botonesRevisar(r) : '') +
       (r.estado === 'lista' && !tiene('aviso_lista') && P.venta ? '<div class="aviso" style="margin-top:12px"><div class="grow">🔔 Avísale solo con el total y el link, y recuérdale si no la retira.</div><button class="small" type="button" data-sin-atras data-ofrecer="aviso_lista">🧩 Ver</button></div>' : '') +
       (r.abono_estado === 'devolver' ? '<div class="aviso warn" style="margin-top:12px"><div class="grow">Devuelve el abono de ' + plata(r.abono_monto) + ' al cliente.</div><button class="small okb" data-devuelto="' + r.id + '">✓ Ya lo devolví</button></div>' : '') +
@@ -650,9 +650,10 @@
         (['recibida', 'en_reparacion', 'esperando_repuesto'].includes(r.estado) && r.abono_estado === 'sin_abono' ? '<button class="ghost" data-e="cancelada">❌ Anular</button>' : '') +
         (r.estado === 'confirmada' ? '<button class="danger" data-e="no_asistio">🚫 No llegó</button><button class="danger" data-e="cancelada">Cancelar (devolver abono)</button>' : '') + '</div></div>' +
         '<div class="card"><h2>🧾 Servicios y repuestos</h2><div class="items" id="dItems"></div>' +
-        '<div class="row" style="margin-top:6px"><select id="dAddS" aria-label="Agregar servicio"><option value="">＋ Agregar servicio…</option>' +
+        // G196 #7: servicios y repuestos en el cajón del núcleo (CFX_CAJON, G186): sin la lista larga. Sin el núcleo: el select de antes.
+        (window.CFX_CAJON ? '<div id="dCj"></div>' : '<div class="row" style="margin-top:6px"><select id="dAddS" aria-label="Agregar servicio"><option value="">＋ Agregar servicio…</option>' +
           servicios.map((s) => '<option value="' + s.id + '">' + esc(s.nombre) + ' · ' + plata(s.precio) + '</option>').join('') + '</select>' +
-          '<button class="alt" id="dAddR" type="button" style="flex:0 0 auto">＋ Repuesto</button></div>' +
+          '<button class="alt" id="dAddR" type="button" style="flex:0 0 auto">＋ Repuesto</button></div>') +
         '<p style="margin:12px 0 0">Total: <b class="precio" id="dTotal"></b><span class="sub" id="dSaldo"></span></p>' +
         '<div id="dPres"></div><div id="dPlan"></div>' +
         '<label for="dDiag">Diagnóstico (lo ve el cliente)</label><textarea id="dDiag" maxlength="1000">' + esc(r.diagnostico) + '</textarea>' +
@@ -676,6 +677,7 @@
     if ($('dIng')) $('dIng').onclick = () => editarIngreso(r);  // G142 b
     if ($('dDoc')) $('dDoc').onclick = () => documentoOrden(r);
     if ($('dRecC')) $('dRecC').onclick = () => editarRecordatorio({ nombre: r.nombre, telefono: r.telefono });  // G196 #11
+    if ($('dPts')) $('dPts').onclick = () => puntosCliente({ nombre: r.nombre, telefono: r.telefono }, trabajando ? r.id : null);  // G196 #12
     if ($('dCodOk')) {  // G196 #14
       const cod = $('dCod'), res = $('dCodR');
       cod.oninput = () => { cod.value = cod.value.replace(/\D/g, '').slice(0, 5); };
@@ -711,7 +713,7 @@
       pintarItems();
       // Si cambias un ítem que el cliente ya respondió, vuelve a quedar sin aprobar (se le pide de nuevo).
       if (window.CFX_FABRICA) CFX_FABRICA.repuestos(document.createElement('input'));
-      if (tiene('stock')) cargarStock().then(() => { if (ST && detalle && detalle.id === r.id) { listaStock(); pintarItems(); } }).catch(() => {});  // G59d 📦
+      if (tiene('stock')) cargarStock().then(() => { if (ST && detalle && detalle.id === r.id) { listaStock(); pintarItems(); if (cjOrden) cjOrden.pintar(); } }).catch(() => {});  // G59d 📦
       $('dItems').oninput = (ev) => {
         const i = ev.target.dataset.i; if (i === undefined) return;
         items[i][ev.target.dataset.k] = ev.target.dataset.k === 'nombre' ? ev.target.value : App.numero(ev.target.value); delete items[i].aprob;
@@ -738,8 +740,12 @@
           pintarItems(); toast('📸 Foto del daño guardada');
         } catch (err) { toast(err.message); }
       };
-      $('dAddS').onchange = () => { const s = servicios.find((x) => x.id === $('dAddS').value); if (s) items.push({ nombre: s.nombre, cant: 1, precio: s.precio }); $('dAddS').value = ''; pintarItems(); };
-      $('dAddR').onclick = () => { items.push({ nombre: '', cant: 1, precio: 0 }); pintarItems(); const ins = $('dItems').querySelectorAll('[data-k=nombre]'); ins[ins.length - 1].focus(); };
+      const filaNueva = () => { items.push({ nombre: '', cant: 1, precio: 0 }); pintarItems(); const ins = $('dItems').querySelectorAll('[data-k=nombre]'); ins[ins.length - 1].focus(); };
+      if ($('dCj')) montarCajonOrden(filaNueva);
+      else {
+        $('dAddS').onchange = () => { const s = servicios.find((x) => x.id === $('dAddS').value); if (s) items.push({ nombre: s.nombre, cant: 1, precio: s.precio }); $('dAddS').value = ''; pintarItems(); };
+        $('dAddR').onclick = filaNueva;
+      }
       $('dGuardar').onclick = () => guardarTrabajo(false);
       pintarPres();
       pintarPlan(r);  // G59i 🔁
@@ -815,6 +821,55 @@
       '<input data-i="' + i + '" data-k="cant" value="' + it.cant + '" inputmode="numeric" aria-label="Cantidad"><input data-i="' + i + '" data-k="precio" value="' + it.precio + '" inputmode="numeric" aria-label="Precio">' +
       '<button class="danger" data-x="' + i + '" aria-label="Quitar">✕</button>' + fotoItem(it, i) + (APROB[it.aprob] ? '<div class="ap ' + it.aprob + '">' + APROB[it.aprob] + '</div>' : '') + stockDe(it) + '</div>').join('') : '<p class="sub" style="margin:0">Agrega lo que se hizo y los repuestos.</p>';
     totalItems();
+    if (cjOrden && cjOrden.raiz.isConnected) cjOrden.pintar();  // G196 #7: el número de cada uno en el cajón
+  }
+  // G196 #7 🗄️ Cajón de la orden: 🛠️ Servicios · 📦 Mis repuestos (con stock) · repuestos de fábrica. Tocar = uno más (igual que la Caja).
+  //   ✏️ Otro = escribir a mano · 📦 Nuevo producto (dueño con stock) = queda en Repuestos con su stock y entra a la orden: al entregar, el stock baja solo.
+  let cjOrden = null;
+  function montarCajonOrden(filaNueva) {
+    const mios = () => new Set(ST ? ST.repuestos.map((x) => x.nombre.trim().toLowerCase()) : []);
+    const nom = (x) => String(x || '').trim().toLowerCase();
+    const L = () => servicios.filter((x) => x.activo !== false).map((x) => ({ id: 's:' + x.id, t: x.nombre, cat: '🛠️ Servicios', precio: plata(x.precio), v: +x.precio || 0, sub: x.duracion ? x.duracion + ' min' : '' }))
+      .concat(ST ? ST.repuestos.map((x) => ({ id: 'r:' + x.id, t: x.nombre, cat: '📦 Mis repuestos', precio: plata(x.precio), v: +x.precio || 0, sub: x.stock > 0 ? 'Quedan ' + x.stock : 'Sin stock' })) : [])
+      .concat(window.CFX_FABRICA ? CFX_FABRICA.REPUESTOS.filter((r) => !mios().has(nom(r[0]))).map((r) => ({ id: 'f:' + r[0], t: r[0], cat: '🔩 Repuestos de fábrica', precio: plata(+r[1] || 0), v: +r[1] || 0, sub: 'Precio sugerido' })) : []);
+    const puedeNuevo = P.dueno && tiene('stock');
+    cjOrden = CFX_CAJON.montar($('dCj'), { titulo: 'Agregar servicio o repuesto', ico: 'herramienta', sumar: true, buscar: 'Buscar servicio o repuesto…', vacio: 'Agrega servicios en Más → Servicios', items: L,
+      antes: '<div class="btns" style="margin:0 0 8px"><button type="button" class="small alt" data-cj-otro>✏️ Otro (escribir)</button>' + (puedeNuevo ? '<button type="button" class="small alt" data-cj-nuevo>📦 Nuevo producto</button>' : '') + '</div>',
+      cuenta: (id) => { const x = L().find((y) => y.id === id); return x ? items.filter((it) => nom(it.nombre) === nom(x.t)).reduce((a, it) => a + (+it.cant || 0), 0) : 0; },
+      alTocar: (id, x) => {
+        if (!x) return;
+        const ya = items.find((it) => nom(it.nombre) === nom(x.t) && it.aprob !== 'no');
+        if (ya) { ya.cant = (+ya.cant || 0) + 1; delete ya.aprob; } else items.push({ nombre: x.t, cant: 1, precio: x.v });
+        pintarItems();
+      },
+      resumen: (els, l) => els.length ? els.length + ' en la orden · toca para agregar más' : 'Toca para elegir (' + l.length + ')' });
+    cjOrden.raiz.addEventListener('click', (e) => {
+      if (e.target.closest('[data-cj-otro]')) { cjOrden.cerrar(); filaNueva(); return; }
+      if (e.target.closest('[data-cj-nuevo]')) { e.stopPropagation(); productoNuevo(); }
+    });
+  }
+  // 📦 Producto que aún no existe: se crea en Repuestos (con stock) y entra a la orden con un toque.
+  function productoNuevo() {
+    const d = modal('<h2>📦 Nuevo producto</h2><p class="sub" style="margin-top:0">Queda en 📦 Repuestos y entra a esta orden. Al entregar la bici, su stock baja solo.</p>' +
+      '<label for="pnN">Nombre</label><input id="pnN" maxlength="100" placeholder="Ej: Cámara 29 válvula presta" list="fabRep">' +
+      '<div class="row"><div><label for="pnP">Precio</label><input id="pnP" inputmode="numeric" maxlength="9" placeholder="$"></div><div><label for="pnS">Stock (unidades)</label><input id="pnS" inputmode="numeric" maxlength="5" value="1"></div></div>' +
+      '<label for="pnC">Cantidad en esta orden</label><input id="pnC" inputmode="numeric" maxlength="4" value="1">' +
+      '<div class="btns"><button class="ghost" data-cerrar>Cancelar</button><button id="pnOk" type="button">＋ Agregar a la orden</button></div><p class="err" id="pnErr"></p>');
+    const q = (s2) => d.querySelector(s2);
+    if (window.CFX_FABRICA) CFX_FABRICA.repuestos(document.createElement('input'));
+    q('#pnN').oninput = () => { const pf = window.CFX_FABRICA && CFX_FABRICA.precio(q('#pnN').value); if (pf && !App.numero(q('#pnP').value)) q('#pnP').value = pf; };
+    q('#pnOk').onclick = async (e) => {
+      const n = q('#pnN').value.trim(), pr = App.numero(q('#pnP').value) || 0, cant = Math.max(App.numero(q('#pnC').value) || 1, 1);
+      if (!n) { q('#pnErr').textContent = 'Escribe el nombre'; return; }
+      e.target.disabled = true;
+      try {
+        if (!repDe(n)) await rpc('taller_repuesto_guardar', { p: { id: null, nombre: n, precio: pr, stock: App.numero(q('#pnS').value) || 0, minimo: 0 } });
+        await cargarStock(); listaStock();
+        const x = repDe(n) || { nombre: n, precio: pr };
+        items.push({ nombre: x.nombre, cant, precio: pr || +x.precio || 0 }); pintarItems(); if (cjOrden) cjOrden.pintar();
+        d.close(); toast('📦 ' + x.nombre + ' agregado a la orden');
+      } catch (x2) { e.target.disabled = false; q('#pnErr').textContent = x2.message; }
+    };
   }
   // G91 📸 Foto del daño por ítem (el cliente la ve al aprobar el presupuesto).
   let fotosR = [];
@@ -868,7 +923,7 @@
   // G196 #8 🚲 Las bicis de un cliente: ＋ recibir una (orden nueva con todo relleno) · ⏰ su recordatorio (#11).
   async function clienteBicis(c) {
     const d = modal('<h2>🚲 Bicis de ' + esc(c.nombre || 'cliente') + '</h2><p class="sub" style="margin-top:0">Quedan guardadas solas con cada ingreso. Toca una para recibirla de nuevo.</p><div id="cbL"><p class="empty">Cargando…</p></div>' +
-      '<div class="btns"><button class="ghost" data-cerrar>Cerrar</button><button class="alt" id="cbRec" type="button">⏰ Recordatorio</button><button id="cbOtra" type="button">＋ Otra bici</button></div>');
+      '<div class="btns"><button class="ghost" data-cerrar>Cerrar</button><button class="alt" id="cbRec" type="button">⏰ Recordatorio</button>' + (tiene('puntos') || P.venta ? '<button class="alt" id="cbPts" type="button">🎟️ Puntos</button>' : '') + '<button id="cbOtra" type="button">＋ Otra bici</button></div>');
     let bs = [];
     try { const x = ((await rpc('taller_cliente_bicis', { p_q: c.telefono })) || []).find((k) => k.tel_norm === c.tel_norm) || {}; bs = x.bicis || []; }
     catch (e) { d.querySelector('#cbL').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
@@ -879,6 +934,7 @@
     d.querySelector('#cbL').onclick = (e) => { const x = e.target.closest('[data-cb]'); if (x) { d.close(); ordenNueva(false, pre(bs[+x.dataset.cb])); } };
     d.querySelector('#cbOtra').onclick = () => { d.close(); ordenNueva(false, pre(null)); };
     d.querySelector('#cbRec').onclick = () => { d.close(); editarRecordatorio(c); };
+    const cp = d.querySelector('#cbPts'); if (cp) cp.onclick = () => { d.close(); puntosCliente(c); };  // G196 #12
   }
   function pintarClientes() {
     const l = clientes;
@@ -907,9 +963,9 @@
   $('mSeg').onclick = (e) => { const b = e.target.closest('[data-m]'); if (b) { history.pushState(null, '', '#mas/' + b.dataset.m); verMas(b.dataset.m); } };
   // Más = menú común del núcleo (CFX_MENU): lista por grupos; cada sección se abre en una hoja desde abajo (body() dibuja dentro de ella).
   const GRUPO = { chat: 'Tu taller', compartir: 'Tu taller', perfil: 'Tu taller', misredes: 'Tu taller', horario: 'Tu taller', servicios: 'Tu taller', abono: 'Tu taller', promos: 'Tu taller', promoapp: 'Ventas y clientes', estudio: 'Ventas y clientes', recurrentes: 'Ventas y clientes', equipo: 'Tu taller', stock: 'Tu taller', ordenes: 'Ventas y clientes', caja: 'Ventas y clientes', boleta: 'Ventas y clientes', usadas: 'Ventas y clientes', tradein: 'Ventas y clientes', pasaporte: 'Ventas y clientes', domicilio: 'Tu taller', garantias: 'Ventas y clientes', planes: 'Ventas y clientes',
-    stats: 'Ventas y clientes', recordar: 'Ventas y clientes', plan: 'Tu plan', modulos: 'Tu plan', cuenta: 'Configuración' };
+    stats: 'Ventas y clientes', recordar: 'Ventas y clientes', puntos: 'Ventas y clientes', plan: 'Tu plan', modulos: 'Tu plan', cuenta: 'Configuración' };
   const K2 = { plan: 'premium', cuenta: 'micuenta', chat: 'mensajes' };
-  const ICO = { chat: '💬', compartir: '📣', perfil: '🏪', misredes: '📱', horario: '⏰', servicios: '🛠️', abono: '💳', promos: '🏷️', promoapp: '📣', estudio: '🎬', recurrentes: '🔁', plan: '⭐', equipo: '👥', stats: '📊', recordar: '🔔', modulos: '🧩', stock: '📦', ordenes: '🧾', caja: '💵', boleta: '🧾', usadas: '🏷️', tradein: '🔄', pasaporte: '🪪', domicilio: '🚐', garantias: '🛡️', planes: '🔁', cuenta: '👤' };
+  const ICO = { chat: '💬', compartir: '📣', perfil: '🏪', misredes: '📱', horario: '⏰', servicios: '🛠️', abono: '💳', promos: '🏷️', promoapp: '📣', estudio: '🎬', recurrentes: '🔁', plan: '⭐', equipo: '👥', stats: '📊', recordar: '🔔', modulos: '🧩', stock: '📦', ordenes: '🧾', caja: '💵', boleta: '🧾', usadas: '🏷️', tradein: '🔄', pasaporte: '🪪', domicilio: '🚐', garantias: '🛡️', planes: '🔁', puntos: '🎟️', cuenta: '👤' };
   let hojaMas = null;
   function abrirSec(m) {
     if (m === 'chat') { $('chatBtn').click(); return; }
@@ -919,7 +975,7 @@
       // G162 🔁 Compras recurrentes (núcleo): clientes con cuenta del taller + sus servicios.
       recurrentes: () => window.CFX_RECURRENTE && CFX_RECURRENTE.montar(body(), { rpc, probar: ofrecer,
         clientes: async () => ((await rpc('taller_clientes')) || []).map((c) => ({ cuenta: c.cliente_id || null, nombre: c.nombre, whatsapp: c.telefono || '', correo: c.email || '' })).filter((c) => c.nombre),
-        productos: async () => (servicios || []).filter((x) => x.activo !== false).map((x) => ({ clave: 's:' + x.id, nombre: x.nombre, precio: x.precio, tipo: 'servicio' })) }), plan: verPlan, equipo: verEquipo, stats: verStats, recordar: verRecordar, cuenta: verCuenta, compartir: verCompartir, modulos: verModulos, stock: verStock, caja: verCaja, ordenes: verOrdenes, usadas: verUsadas, tradein: verTradein, pasaporte: verPasaportes, domicilio: verDomicilio, garantias: verGarantias, planes: verPlanes };
+        productos: async () => (servicios || []).filter((x) => x.activo !== false).map((x) => ({ clave: 's:' + x.id, nombre: x.nombre, precio: x.precio, tipo: 'servicio' })) }), plan: verPlan, equipo: verEquipo, stats: verStats, recordar: verRecordar, puntos: verPuntos, cuenta: verCuenta, compartir: verCompartir, modulos: verModulos, stock: verStock, caja: verCaja, ordenes: verOrdenes, usadas: verUsadas, tradein: verTradein, pasaporte: verPasaportes, domicilio: verDomicilio, garantias: verGarantias, planes: verPlanes };
     if (!hojaMas || hojaMas.m !== m || !hojaMas.h.d.isConnected) {
       const h = window.CFX_MENU.hoja((ICO[m] || '') + ' ' + esc(b.textContent.replace(/\d+$/, '').replace(/^[^\p{L}]+/u, '').trim()), () => { if (hojaMas && hojaMas.h === h) { hojaMas = null; subMas = null; } });
       hojaMas = { m, h };
@@ -2271,6 +2327,73 @@
     };
     if (nuevo) { pintar({ cada: (P.taller || {}).meses_mantencion || 6, veces: 1, desde: P.hoy }); return; }
     try { pintar(await rpc('taller_recordatorio_ver', { p_tel: c.telefono })); } catch (e) { q('#rcF').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+  }
+
+  // ---- G196 #12 🎟️ Puntos y premios (módulo 'puntos'): cada $X cobrado = 1 punto; se canjean por los premios del taller.
+  const ptsTxt = (n) => n + ' punto' + (n === 1 ? '' : 's');
+  async function verPuntos() {
+    body().innerHTML = '<p class="empty">Cargando…</p>';
+    let x;
+    try { x = await rpc('taller_puntos', { p_tel: '' }); } catch (e) { body().innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+    if (x.bloqueado) {
+      body().innerHTML = '<div class="card"><h2>🎟️ Puntos y premios <span class="pill pro">🧩 MÓDULO</span></h2><p class="muted">Cada $5.000 que gasta tu cliente suma 1 punto. Los canjea por premios que tú eliges: vuelve por su premio.</p>' +
+        (P.venta ? '<div class="btns"><button type="button" data-sin-atras data-ofrecer="puntos">🧩 Ver el módulo</button></div>' : '') + '</div>';
+      return;
+    }
+    let L = (x.cfg.premios || []).map((p) => ({ t: p.t, pts: p.pts })), cada = x.cfg.cada;
+    const z = body();
+    const fila = (p, i) => '<div class="bt-pr" data-pi="' + i + '"><input data-pk="t" maxlength="60" value="' + esc(p.t) + '" placeholder="Ej: Lavado gratis" aria-label="Premio ' + (i + 1) + '">' +
+      '<input data-pk="pts" inputmode="numeric" maxlength="6" value="' + (p.pts || '') + '" placeholder="Pts" aria-label="Puntos del premio ' + (i + 1) + '"><button type="button" class="small ghost" data-px="' + i + '" aria-label="Quitar premio">✕</button></div>';
+    const pintar = () => {
+      z.innerHTML = '<div class="card"><h2>🎟️ Puntos y premios</h2><p class="sub" style="margin-top:0">Se suman solos con cada orden cobrada (por el WhatsApp del cliente). Canjéalos desde la orden o 👥 Clientes → 🚲 → 🎟️.</p>' +
+        '<label for="ptC">1 punto cada (pesos gastados)</label><input id="ptC" inputmode="numeric" maxlength="9" value="' + esc(cada) + '">' +
+        '<label>Premios <span class="sub">(máx. 8 · cuántos puntos cuesta cada uno)</span></label><div id="ptL">' + L.map(fila).join('') + '</div>' +
+        (L.length < 8 ? '<div class="btns" style="margin-top:6px"><button type="button" class="small alt" id="ptMas">＋ Premio</button></div>' : '') +
+        '<p class="sub" id="ptEj"></p><div class="btns"><button type="button" id="ptOk">💾 Guardar</button></div><p class="err" id="ptErr"></p></div>';
+      const ej = () => { const c = App.numero(z.querySelector('#ptC').value) || 0, p = L.find((k) => k.pts > 0); z.querySelector('#ptEj').textContent = c && p ? 'Ej: "' + p.t + '" = ' + ptsTxt(p.pts) + ' = gastar ' + plata(c * p.pts) + '.' : ''; };
+      ej();
+      z.querySelector('#ptC').oninput = (e) => { cada = e.target.value; ej(); };
+      z.querySelector('#ptL').oninput = (e) => { const f = e.target.closest('[data-pi]'); if (!f) return; const k = e.target.dataset.pk; L[+f.dataset.pi][k] = k === 'pts' ? App.numero(e.target.value) : e.target.value; ej(); };
+      z.querySelector('#ptL').onclick = (e) => { const b = e.target.closest('[data-px]'); if (b) { L.splice(+b.dataset.px, 1); pintar(); } };
+      const m = z.querySelector('#ptMas'); if (m) m.onclick = () => { L.push({ t: '', pts: 0 }); pintar(); const ins = z.querySelectorAll('[data-pk=t]'); ins[ins.length - 1].focus(); };
+      z.querySelector('#ptOk').onclick = async (e) => {
+        e.target.disabled = true;
+        try { x.cfg = await rpc('taller_puntos_cfg', { p: { cada: App.numero(z.querySelector('#ptC').value), premios: L } }); L = x.cfg.premios.map((p) => ({ t: p.t, pts: p.pts })); cada = x.cfg.cada; toast('🎟️ Puntos guardados'); pintar(); }
+        catch (x2) { e.target.disabled = false; z.querySelector('#ptErr').textContent = x2.message; }
+      };
+    };
+    pintar();
+  }
+  // Puntos de un cliente: saldo, cuánto le falta y canjear (desde la orden, el premio queda anotado en ella).
+  async function puntosCliente(c, reservaId) {
+    if (!tiene('puntos')) { ofrecer('puntos'); return; }
+    const nom = String(c.nombre || '').split(' ')[0] || 'el cliente';
+    const d = modal('<h2>🎟️ Puntos de ' + esc(c.nombre || 'cliente') + '</h2><div id="pcZ"><p class="empty">Cargando…</p></div><p class="err" id="pcErr"></p><div class="btns"><button class="ghost" data-cerrar>Cerrar</button></div>');
+    const q = (s2) => d.querySelector(s2);
+    const pintar = (x) => {
+      const pr = x.cfg.premios || [];
+      q('#pcZ').innerHTML = '<div class="bt-pts"><b>' + x.saldo + '</b><span>' + (x.saldo === 1 ? 'punto' : 'puntos') + '</span></div>' +
+        '<p class="sub" style="text-align:center;margin:4px 0 10px">Gastado ' + plata(x.gastado) + ' · ' + ptsTxt(x.ganados) + ' ganados · ' + x.usados + ' canjeados<br>Le faltan ' + plata(x.falta) + ' para el próximo punto</p>' +
+        (pr.length ? '<ul class="list">' + pr.map((p, i) => '<li><div class="grow"><b>🎁 ' + esc(p.t) + '</b><div class="sub">' + ptsTxt(p.pts) + '</div></div>' +
+          '<button class="small' + (x.saldo >= p.pts ? ' okb' : ' ghost') + '" type="button" data-cj="' + i + '"' + (x.saldo >= p.pts ? '' : ' disabled') + '>' + (x.saldo >= p.pts ? 'Canjear' : 'Faltan ' + (p.pts - x.saldo)) + '</button></li>').join('') + '</ul>'
+          : '<p class="muted">El taller aún no tiene premios' + (P.dueno ? ': ponlos en Más → 🎟️ Puntos y premios.' : '.') + '</p>') +
+        (c.telefono ? '<div class="btns"><a class="btn small alt" target="_blank" rel="noopener" href="' + App.wa(c.telefono, 'Hola ' + nom + ' 👋 En ' + P.taller.nombre + ' tienes ' + ptsTxt(x.saldo) + ' 🎟️' +
+          (pr.length ? '\nPremios: ' + pr.map((p) => p.t + ' (' + p.pts + ')').join(' · ') : '')) + '">📲 Contarle sus puntos</a></div>' : '') +
+        (x.canjes && x.canjes.length ? '<p class="sub" style="margin:10px 0 0">Canjes: ' + x.canjes.slice(0, 5).map((k) => esc(k.premio) + ' (−' + k.pts + ', ' + App.fCorta(String(k.at).slice(0, 10)) + ')').join(' · ') + '</p>' : '');
+      q('#pcZ').onclick = async (e) => {
+        const b = e.target.closest('[data-cj]'); if (!b) return;
+        const p = pr[+b.dataset.cj];
+        if (!await confirmar('¿Canjear "' + p.t + '" por ' + ptsTxt(p.pts) + '?')) return;
+        b.disabled = true;
+        try {
+          const r = await rpc('taller_puntos_canjear', { p_tel: c.telefono, p_premio: +b.dataset.cj, p_reserva: reservaId || null });
+          if (reservaId && detalle && detalle.id === reservaId && $('dItems')) { items.push({ nombre: ('🎁 Premio: ' + r.premio).slice(0, 100), cant: 1, precio: 0 }); pintarItems(); await guardarTrabajo(true).catch(() => {}); }
+          toast('🎁 Canjeado: ' + r.premio); pintar(Object.assign(x, r, { canjes: [{ premio: r.premio, pts: r.pts, at: new Date().toISOString() }].concat(x.canjes || []) }));
+        } catch (x2) { b.disabled = false; q('#pcErr').textContent = x2.message; }
+      };
+    };
+    try { const x = await rpc('taller_puntos', { p_tel: c.telefono }); if (x.bloqueado) { d.close(); ofrecer('puntos'); return; } pintar(x); }
+    catch (e) { q('#pcZ').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
   }
 
   // ---- Recordatorios de mantención (Premium)

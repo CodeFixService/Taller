@@ -3075,7 +3075,7 @@ language sql stable security definer set search_path = '' as $$
   select coalesce((select public.taller_es_premium(t.id) from public.talleres t where t.owner_id = n), false)
 $$;
 create or replace function public.cfx_modulos_app() returns text[]
-language sql immutable as $$ select array['presupuesto', 'aviso_lista', 'mantencion', 'stock', 'certificadas', 'tradein', 'pasaporte', 'domicilio', 'garantias', 'plan_mant', 'resenas', 'promos', 'estudio', 'suscripciones'] $$;  -- G96 b: + 📣 promos · G112 d: + 🎬 estudio
+language sql immutable as $$ select array['presupuesto', 'aviso_lista', 'mantencion', 'stock', 'certificadas', 'tradein', 'pasaporte', 'domicilio', 'garantias', 'plan_mant', 'resenas', 'promos', 'estudio', 'suscripciones', 'puntos'] $$;  -- G196 #12 + 🎟️ puntos · G96 b: + 📣 promos · G112 d: + 🎬 estudio
 revoke all on function public.cfx_negocio_de_cuenta(uuid), public.cfx_es_premium(uuid), public.cfx_modulos_app() from public, anon, authenticated;
 -- G141 a 🔗 Mis redes (núcleo redes.sql): la llave pública es el slug del taller (/t/?s=); el negocio es su dueño.
 create or replace function public.cfx_redes_llave_app(p_llave text) returns uuid
@@ -6865,7 +6865,7 @@ grant execute on function public.cfx_es_socio(), public.cfx_socios_lista(), publ
 --   Nada se borra solo: las vacías se borran con un toque; las que tienen datos piden descargar el respaldo y escribir "sí".
 --   cfx_tablas() = las tablas que crea este archivo (la revisa pruebas/inventario.py --verificar).
 -- ---------------------------------------------------------------------
-create or replace function public.cfx_tablas() returns text[] language sql immutable as $$ select array['public.auditoria', 'public.bicis_usadas', 'public.bloqueos', 'public.caja', 'public.calificaciones', 'public.cfx_analisis', 'public.cfx_anuncio_vistos', 'public.cfx_anuncios', 'public.cfx_bloqueos', 'public.cfx_boleta_cuentas', 'public.cfx_boletas', 'public.cfx_brechas', 'public.cfx_calificaciones', 'public.cfx_cargas', 'public.cfx_carritos', 'public.cfx_catalogo_propio', 'public.cfx_chat', 'public.cfx_clave_temporal', 'public.cfx_claves', 'public.cfx_config', 'public.cfx_consent', 'public.cfx_consent_hist', 'public.cfx_cupones', 'public.cfx_derechos', 'public.cfx_descuentos', 'public.cfx_equipos', 'public.cfx_errores', 'public.cfx_estudio', 'public.cfx_exentos', 'public.cfx_fallas', 'public.cfx_flow_negocio', 'public.cfx_hilos', 'public.cfx_keys', 'public.cfx_legal', 'public.cfx_login_fallos', 'public.cfx_login_qr', 'public.cfx_mensajes', 'public.cfx_modulos_bajas', 'public.cfx_modulos_cupones', 'public.cfx_modulos_historial', 'public.cfx_modulos_negocio', 'public.cfx_modulos_ofertas', 'public.cfx_modulos_pruebas', 'public.cfx_modulos_registro', 'public.cfx_mp_avisos', 'public.cfx_mp_neg_cobros', 'public.cfx_mp_neg_sub_pagos', 'public.cfx_mp_neg_subs', 'public.cfx_mp_negocio', 'public.cfx_mp_sub_cobros', 'public.cfx_mp_subs', 'public.cfx_pagos', 'public.cfx_personal', 'public.cfx_pin', 'public.cfx_pruebas_usadas', 'public.cfx_push_entrega', 'public.cfx_recurrente_cobros', 'public.cfx_recurrentes', 'public.cfx_redes', 'public.cfx_redes_persona', 'public.cfx_ref_codigos', 'public.cfx_referidos', 'public.cfx_registro', 'public.cfx_reportes', 'public.cfx_salud', 'public.cfx_secretos', 'public.cfx_sellos', 'public.cfx_sellos_cfg', 'public.cfx_socios', 'public.cfx_tunel', 'public.cfx_verificaciones', 'public.cfx_versiones', 'public.comprobantes', 'public.config', 'public.fotos_trabajo', 'public.garantias', 'public.invitaciones', 'public.links_pago', 'public.mensajes', 'public.notificaciones', 'public.pagos', 'public.pasaporte_rastros', 'public.pasaportes', 'public.perfiles', 'public.plan_cobros', 'public.plan_socios', 'public.plan_usos', 'public.planes', 'public.planes_mant', 'public.promos', 'public.proveedores', 'public.push_subs', 'public.repuestos', 'public.reservas', 'public.secretos', 'public.servicios', 'public.talleres', 'public.textos'] $$;
+create or replace function public.cfx_tablas() returns text[] language sql immutable as $$ select array['public.auditoria', 'public.bicis_usadas', 'public.bloqueos', 'public.caja', 'public.calificaciones', 'public.cfx_analisis', 'public.cfx_anuncio_vistos', 'public.cfx_anuncios', 'public.cfx_bloqueos', 'public.cfx_boleta_cuentas', 'public.cfx_boletas', 'public.cfx_brechas', 'public.cfx_calificaciones', 'public.cfx_cargas', 'public.cfx_carritos', 'public.cfx_catalogo_propio', 'public.cfx_chat', 'public.cfx_clave_temporal', 'public.cfx_claves', 'public.cfx_config', 'public.cfx_consent', 'public.cfx_consent_hist', 'public.cfx_cupones', 'public.cfx_derechos', 'public.cfx_descuentos', 'public.cfx_equipos', 'public.cfx_errores', 'public.cfx_estudio', 'public.cfx_exentos', 'public.cfx_fallas', 'public.cfx_flow_negocio', 'public.cfx_hilos', 'public.cfx_keys', 'public.cfx_legal', 'public.cfx_login_fallos', 'public.cfx_login_qr', 'public.cfx_mensajes', 'public.cfx_modulos_bajas', 'public.cfx_modulos_cupones', 'public.cfx_modulos_historial', 'public.cfx_modulos_negocio', 'public.cfx_modulos_ofertas', 'public.cfx_modulos_pruebas', 'public.cfx_modulos_registro', 'public.cfx_mp_avisos', 'public.cfx_mp_neg_cobros', 'public.cfx_mp_neg_sub_pagos', 'public.cfx_mp_neg_subs', 'public.cfx_mp_negocio', 'public.cfx_mp_sub_cobros', 'public.cfx_mp_subs', 'public.cfx_pagos', 'public.cfx_personal', 'public.cfx_pin', 'public.cfx_pruebas_usadas', 'public.cfx_push_entrega', 'public.cfx_recurrente_cobros', 'public.cfx_recurrentes', 'public.cfx_redes', 'public.cfx_redes_persona', 'public.cfx_ref_codigos', 'public.cfx_referidos', 'public.cfx_registro', 'public.cfx_reportes', 'public.cfx_salud', 'public.cfx_secretos', 'public.cfx_sellos', 'public.cfx_sellos_cfg', 'public.cfx_socios', 'public.cfx_tunel', 'public.cfx_verificaciones', 'public.cfx_versiones', 'public.comprobantes', 'public.config', 'public.fotos_trabajo', 'public.garantias', 'public.invitaciones', 'public.links_pago', 'public.mensajes', 'public.notificaciones', 'public.pagos', 'public.pasaporte_rastros', 'public.pasaportes', 'public.perfiles', 'public.plan_cobros', 'public.plan_socios', 'public.plan_usos', 'public.planes', 'public.planes_mant', 'public.promos', 'public.proveedores', 'public.puntos_canjes', 'public.push_subs', 'public.recordatorios_cliente', 'public.repuestos', 'public.reservas', 'public.secretos', 'public.servicios', 'public.talleres', 'public.textos'] $$;
 create or replace function public.cfx_inventario() returns jsonb
 language plpgsql security definer set search_path = '' as $$
 declare r record; n bigint; out jsonb := '[]'::jsonb;
@@ -12432,10 +12432,113 @@ end $$;
 revoke all on function public.reserva_codigo_retiro(), public.taller_retiro_verificar(uuid, text) from public, anon, authenticated;
 grant execute on function public.taller_retiro_verificar(uuid, text) to authenticated;
 
+-- ---------- G196 #12 🎟️ PUNTOS Y PREMIOS (módulo 'puntos'): cada $X gastado = 1 punto; se canjean por premios que elige el taller ----------
+-- Decidido: los puntos se CALCULAN de lo ya cobrado (órdenes con cobro en caja, por WhatsApp del cliente): nada se duplica y un cobro anulado los resta solo.
+-- Solo se guardan los canjes. La tarjeta de sellos del núcleo no sirve aquí (1 sello por compra, 1 premio y solo clientes con cuenta).
+alter table public.talleres add column if not exists puntos jsonb not null default '{}';  -- { cada: 5000, premios: [{ t, pts }] }
+create table if not exists public.puntos_canjes (
+  id         uuid primary key default gen_random_uuid(),
+  taller_id  uuid not null references public.talleres (id) on delete cascade,
+  tel_norm   text not null,
+  premio     text not null check (char_length(premio) between 1 and 60),
+  pts        int not null check (pts between 1 and 100000),
+  reserva_id uuid references public.reservas (id) on delete set null,
+  por        uuid,
+  created_at timestamptz not null default now()
+);
+create index if not exists puntos_canjes_tel_idx on public.puntos_canjes (taller_id, tel_norm);
+alter table public.puntos_canjes enable row level security;
+revoke all on public.puntos_canjes from anon, authenticated;
+-- Configuración (con 4 premios de ejemplo si el taller aún no la cambia).
+create or replace function public.puntos_cfg(p_taller uuid) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select jsonb_build_object('cada', coalesce(nullif(t.puntos ->> 'cada', '')::int, 5000),
+    'premios', coalesce(t.puntos -> 'premios', jsonb_build_array(
+      jsonb_build_object('t', 'Ajuste de transmisión y lubricación', 'pts', 5),
+      jsonb_build_object('t', 'Mantención básica', 'pts', 10),
+      jsonb_build_object('t', '20% de descuento en un servicio o producto', 'pts', 15),
+      jsonb_build_object('t', 'Mantención completa', 'pts', 25))))
+  from public.talleres t where t.id = p_taller
+$$;
+-- Saldo de un cliente: gastado (órdenes cobradas) → ganados = gastado / cada · usados = canjes.
+create or replace function public.puntos_de(p_taller uuid, p_tel text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare tn text := public.tel_norm(p_tel); g bigint; u int; c int := (public.puntos_cfg(p_taller) ->> 'cada')::int;
+begin
+  if tn = '' then return jsonb_build_object('gastado', 0, 'ganados', 0, 'usados', 0, 'saldo', 0, 'falta', c); end if;
+  select coalesce(sum(coalesce(r.total, 0)), 0) into g from public.reservas r
+  where r.taller_id = p_taller and r.tel_norm = tn and exists (select 1 from public.caja k where k.reserva_id = r.id);
+  select coalesce(sum(pts), 0) into u from public.puntos_canjes where taller_id = p_taller and tel_norm = tn;
+  return jsonb_build_object('gastado', g, 'ganados', g / c, 'usados', u, 'saldo', greatest(g / c - u, 0), 'falta', c - (g % c));
+end $$;
+-- Lo que ve el equipo (cualquier rol) de un cliente: saldo, premios y últimos canjes.
+create or replace function public.taller_puntos(p_tel text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid());
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  if not public.taller_tiene('puntos') then return jsonb_build_object('bloqueado', true); end if;
+  return public.puntos_de(tid, p_tel) || jsonb_build_object('cfg', public.puntos_cfg(tid),
+    'canjes', (select coalesce(jsonb_agg(jsonb_build_object('premio', x.premio, 'pts', x.pts, 'at', x.created_at) order by x.created_at desc), '[]')
+      from (select * from public.puntos_canjes where taller_id = tid and tel_norm = public.tel_norm(p_tel) order by created_at desc limit 20) x));
+end $$;
+-- Configurar (solo el dueño): cada cuánto 1 punto y hasta 8 premios.
+create or replace function public.taller_puntos_cfg(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid()); c int := coalesce(nullif(p ->> 'cada', '')::int, 0); l jsonb := '[]'; e jsonb; t text; n int;
+begin
+  if tid is null or not public.es_dueno(tid) then raise exception 'Solo el dueño del taller puede cambiar esto'; end if;
+  if not public.taller_tiene('puntos') then raise exception 'Necesitas el módulo 🎟️ Puntos y premios'; end if;
+  if c < 500 or c > 1000000 then raise exception 'Cada cuánto 1 punto: entre $500 y $1.000.000'; end if;
+  if jsonb_typeof(p -> 'premios') <> 'array' then raise exception 'Faltan los premios'; end if;
+  for e in select * from jsonb_array_elements(p -> 'premios') loop
+    t := left(trim(coalesce(e ->> 't', '')), 60); n := coalesce(nullif(e ->> 'pts', '')::int, 0);
+    continue when t = '';
+    if n < 1 or n > 100000 then raise exception 'Los puntos de "%" van de 1 a 100.000', t; end if;
+    l := l || jsonb_build_array(jsonb_build_object('t', t, 'pts', n));
+  end loop;
+  if jsonb_array_length(l) > 8 then raise exception 'Máximo 8 premios'; end if;
+  update public.talleres set puntos = jsonb_build_object('cada', c, 'premios', l) where id = tid;
+  return public.puntos_cfg(tid);
+end $$;
+-- Canjear (cualquier rol): 🛡️ con candado por cliente para que dos toques no gasten 2 veces.
+create or replace function public.taller_puntos_canjear(p_tel text, p_premio int, p_reserva uuid default null) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid()); tn text := public.tel_norm(p_tel); pr jsonb; s int;
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  if not public.taller_tiene('puntos') then raise exception 'Necesitas el módulo 🎟️ Puntos y premios'; end if;
+  if tn = '' then raise exception 'El cliente no tiene WhatsApp'; end if;
+  pr := public.puntos_cfg(tid) -> 'premios' -> p_premio;
+  if pr is null then raise exception 'Ese premio ya no existe'; end if;
+  if p_reserva is not null and not exists (select 1 from public.reservas where id = p_reserva and taller_id = tid) then raise exception 'Orden no válida'; end if;
+  perform pg_advisory_xact_lock(hashtext('puntos:' || tid::text || ':' || tn));
+  s := (public.puntos_de(tid, tn) ->> 'saldo')::int;
+  if s < (pr ->> 'pts')::int then raise exception 'Le faltan % puntos', (pr ->> 'pts')::int - s; end if;
+  insert into public.puntos_canjes (taller_id, tel_norm, premio, pts, reserva_id, por) values (tid, tn, pr ->> 't', (pr ->> 'pts')::int, p_reserva, auth.uid());
+  return public.puntos_de(tid, tn) || jsonb_build_object('premio', pr ->> 't', 'pts', (pr ->> 'pts')::int);
+end $$;
+-- El cliente con cuenta: sus puntos en cada taller donde tiene órdenes (para su app; G196 parte 5 #2 lo muestra).
+create or replace function public.cliente_puntos() returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare tel text := (select telefono from public.perfiles where id = auth.uid());
+begin
+  if auth.uid() is null or public.tel_norm(tel) = '' then return '[]'; end if;
+  return (select coalesce(jsonb_agg(public.puntos_de(t.id, tel) || jsonb_build_object('taller', t.nombre, 'cfg', public.puntos_cfg(t.id))), '[]')
+    from public.talleres t where public.cfx_modulo_de('puntos', t.owner_id)
+      and exists (select 1 from public.reservas r where r.taller_id = t.id and r.tel_norm = public.tel_norm(tel)));
+end $$;
+revoke all on function public.puntos_cfg(uuid), public.puntos_de(uuid, text), public.taller_puntos(text), public.taller_puntos_cfg(jsonb),
+  public.taller_puntos_canjear(text, int, uuid), public.cliente_puntos() from public, anon, authenticated;
+grant execute on function public.taller_puntos(text), public.taller_puntos_cfg(jsonb), public.taller_puntos_canjear(text, int, uuid), public.cliente_puntos() to authenticated;
+-- Ficha del módulo con su nombre propio (si ya existe, no se toca: lo editado en el CM manda).
+do $$ begin perform public.cfx_modulo_registrar(jsonb_build_object('clave', 'puntos', 'nombre', '🎟️ Puntos y premios', 'orden', 150,
+  'detalle', 'Cada $5.000 que gasta el cliente suma 1 punto; los canjea por premios que tú eliges (ajuste, mantención, descuento…). Vuelven por su premio.')); end $$;
+
 -- ---------- G195 🧩 MÓDULOS COMERCIALES: las fichas de BiciTaller en el registro del núcleo (CM → Control → 🧩 Módulos) ----------
 -- Se registran 1 vez (insert … on conflict do nothing: lo que Josué edite en el CM nunca se pisa). Orden = el de la lista.
 -- ⭐ Premium de fábrica: ✅ presupuesto · 🔔 aviso_lista · 🛡️ garantías. Módulo nuevo: agregarlo al final de la lista (llega APAGADO, de pago, con el precio general).
-do $$ begin perform public.cfx_modulos_fichas(array['presupuesto', 'aviso_lista', 'mantencion', 'stock', 'certificadas', 'tradein', 'pasaporte', 'domicilio', 'garantias', 'plan_mant', 'resenas', 'promos', 'estudio', 'suscripciones'], array['presupuesto', 'aviso_lista', 'garantias']); end $$;
+do $$ begin perform public.cfx_modulos_fichas(array['presupuesto', 'aviso_lista', 'mantencion', 'stock', 'certificadas', 'tradein', 'pasaporte', 'domicilio', 'garantias', 'plan_mant', 'resenas', 'promos', 'estudio', 'suscripciones', 'puntos'], array['presupuesto', 'aviso_lista', 'garantias']); end $$;
 create or replace function public.cfx_modulos_app() returns text[]  -- compatibilidad: lee el registro
 language sql stable security definer set search_path = '' as $$ select coalesce(array_agg(clave order by orden, clave), '{}') from public.cfx_modulos_registro $$;
 revoke all on function public.cfx_modulos_app() from public, anon, authenticated;

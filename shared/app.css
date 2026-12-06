@@ -274,3 +274,9 @@ input[type=time].hora { min-width: 0; flex: 1 1 0; padding: 8px 4px; font-size: 
 .bt-cod input { flex: 1 1 120px; min-width: 0; max-width: 180px; font-size: 22px; letter-spacing: 6px; text-align: center; }
 .bt-cod-r { font-size: 30px; font-weight: 800; letter-spacing: 8px; margin: 4px 0; }
 #dCodR.ok { color: var(--ok); font-weight: 700; }
+/* G196 #12 🎟️ Puntos y premios */
+.bt-pr { display: grid; grid-template-columns: minmax(0, 1fr) 72px auto; gap: 6px; align-items: center; margin: 0 0 6px; }
+.bt-pr input { margin: 0; min-width: 0; }
+.bt-pts { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin: 4px 0 0; }
+.bt-pts b { font-size: 40px; font-weight: 800; color: var(--brand, var(--cfx-marca, #16a34a)); line-height: 1.1; }
+.bt-pts span { font-size: 15px; color: var(--cfx-texto-2, #6b7280); }
