@@ -255,10 +255,14 @@
     for (const f of fotos) { try { await rpc('taller_foto_subir', { p_reserva: id, p_tipo: 'antes', p_imagen: f }); n++; } catch (e) { toast(e.message); break; } }
     return n;
   }
-  function ordenNueva(pres) {
+  // G196 #8 🚲 Cliente que vuelve: al escribir su WhatsApp (6+ dígitos) o nombre (3+ letras) salen SUS bicis guardadas (de sus órdenes y pasaportes).
+  // Un toque rellena nombre, WhatsApp, correo, bici y la ficha del ingreso. pre = { nombre, telefono, email, bici: { modelo, ficha, serie } } (desde 👤 Clientes).
+  const biciTxt = (b) => b.modelo + (b.ficha && b.ficha.color && !String(b.modelo).includes(b.ficha.color) ? ' · ' + b.ficha.color : '') + (b.serie ? ' · ' + b.serie : '');
+  function ordenNueva(pres, pre) {
     const completo = ingresoListo();
     const d = modal('<h2>' + (pres ? '🧾 Presupuesto' : '🚲 Recibir bici') + '</h2><p class="sub" style="margin-top:0">' + (pres ? 'Anota la bici y después agrega los arreglos con su precio para mandárselo.' : 'Para la bici que llega al taller. Queda "Recibida" y la sigues en el tablero.') + '</p>' +
       '<div class="row"><div><label for="oN">Nombre</label><input id="oN" maxlength="80" autocomplete="off"></div><div><label for="oT">WhatsApp</label><input id="oT" inputmode="tel" maxlength="30"></div></div>' +
+      '<div id="oSus" class="bt-sus"></div>' +
       '<label for="oE">Correo <span class="sub">(opcional)</span></label><input id="oE" type="email" inputmode="email" maxlength="120" autocomplete="off" placeholder="Si se registra con este correo, ve su bici">' +
       '<label for="oB">Bici (marca y modelo)</label><input id="oB" maxlength="120" placeholder="Escribe: tre ma → Trek Marlin">' +
       '<label for="oO">¿Qué trae? / ¿Qué pide?</label><input id="oO" maxlength="500" placeholder="Ej: frena mal, cambios saltan">' +
@@ -267,7 +271,41 @@
     const oB = d.querySelector('#oB');
     if (window.CFX_CATALOGO) CFX_CATALOGO.campo(oB, 'bici', { rpc }); else if (window.CFX_FABRICA) CFX_FABRICA.bici(oB);
     if (window.CFX_FABRICA) CFX_FABRICA.notas(d.querySelector('#oO'));
-    const F = completo ? montarIngreso(d.querySelector('#oIng'), {}, !pres) : null;
+    let F = completo ? montarIngreso(d.querySelector('#oIng'), {}, !pres) : null;
+    const qd = (s) => d.querySelector(s);
+    const usarBici = (c, b) => {  // rellena con lo guardado (solo lo vacío del cliente; la bici siempre)
+      if (c) { if (c.nombre && !qd('#oN').value.trim()) qd('#oN').value = c.nombre; if (c.telefono) qd('#oT').value = c.telefono; if (c.email && !qd('#oE').value.trim()) qd('#oE').value = c.email; }
+      if (!b) { oB.focus(); return; }
+      oB.value = b.modelo || b.bici || '';
+      if (completo) { const fi = Object.assign({}, b.ficha || {}); delete fi.bici; F = montarIngreso(qd('#oIng'), { ficha: fi, serie: b.serie || '' }, !pres); }
+      qd('#oSus').querySelectorAll('[data-bi]').forEach((x) => x.setAttribute('aria-pressed', String(x.dataset.bi === (b._k || ''))));
+    };
+    let susT = 0, susQ = '', sus = [];
+    const buscarSus = () => {
+      clearTimeout(susT);
+      susT = setTimeout(async () => {
+        const tel = qd('#oT').value.replace(/\D/g, ''), nom = qd('#oN').value.trim(), q = tel.length >= 6 ? tel : nom.length >= 3 ? nom : '';
+        if (q === susQ) return; susQ = q;
+        if (!q) { qd('#oSus').innerHTML = ''; return; }
+        try { sus = (await rpc('taller_cliente_bicis', { p_q: q })) || []; } catch (x) { sus = []; }
+        if (susQ !== q) return;
+        qd('#oSus').innerHTML = sus.filter((c) => c.bicis && c.bicis.length || tel.length >= 6).slice(0, 3).map((c, i) => '<div class="bt-sus-c"><p class="sub" style="margin:0 0 4px">👤 <b>' + esc(c.nombre) + '</b> · ' + esc(c.telefono || '') + (c.bicis.length ? ' · sus bicis:' : '') + '</p><div class="bt-sus-b">' +
+          c.bicis.map((b, j) => '<button type="button" class="small ghost" data-sin-atras data-bi="' + i + '-' + j + '" aria-pressed="false">🚲 ' + esc(biciTxt(b)) + '</button>').join('') +
+          '<button type="button" class="small ghost" data-sin-atras data-bi="' + i + '-n" aria-pressed="false">＋ ' + (c.bicis.length ? 'Otra bici' : 'Usar este cliente') + '</button></div></div>').join('');
+      }, 350);
+    };
+    qd('#oN').addEventListener('input', buscarSus); qd('#oT').addEventListener('input', buscarSus);
+    qd('#oSus').onclick = (ev) => {
+      const x = ev.target.closest('[data-bi]'); if (!x) return;
+      const [i, j] = x.dataset.bi.split('-'), c = sus[+i]; if (!c) return;
+      const b = j === 'n' ? null : Object.assign({ _k: x.dataset.bi }, c.bicis[+j]);
+      usarBici(c, b);
+    };
+    if (pre) {
+      qd('#oN').value = pre.nombre || ''; qd('#oT').value = pre.telefono || ''; qd('#oE').value = pre.email || '';
+      if (pre.bici) usarBici(null, pre.bici);
+      if (!pre.bici) buscarSus();
+    }
     d.querySelector('#oOk').onclick = async (e) => {
       e.target.disabled = true;
       const base = { nombre: d.querySelector('#oN').value, telefono: d.querySelector('#oT').value, email: d.querySelector('#oE').value.trim(), bici: oB.value, nota: d.querySelector('#oO').value, presupuesto: !!pres };
@@ -580,6 +618,7 @@
       esperando_repuesto: 'estamos esperando un repuesto para tu bici 📦', lista: '¡tu bici está lista para retirar! ✅', completada: '¡gracias por venir! 🙌'
     }[r.estado];
     const link = App.ROOT + 'r/?t=' + r.token;
+    const conCodigo = ['confirmada', 'recibida', 'en_reparacion', 'esperando_repuesto', 'lista'].includes(r.estado);  // G196 #14
     $('v-detalle').innerHTML = '<div class="card"><div style="display:flex;gap:8px;align-items:center"><button class="small ghost" id="dVolver">‹ Volver</button><span class="grow"></span>' +
       '<span class="pill ' + e[1] + '">' + e[0] + '</span></div>' +
       '<h2 style="margin-top:12px">' + esc(r.nombre) + ' ' + (r.nota_cliente && r.nota_cliente.total ? '<span class="stars">★ ' + String(r.nota_cliente.promedio).replace('.', ',') + '</span>' : '') +
@@ -590,7 +629,7 @@
       '<div class="sub">💳 ' + ABONO[r.abono_estado] + (r.abono_monto ? ' · ' + plata(r.abono_monto) : '') + (r.reagendada ? ' · reagendada ' + r.reagendada + ' vez/veces' : '') + '</div>' +
       (r.motivo ? '<div class="sub">Motivo: ' + esc(r.motivo) + '</div>' : '') +
       '<div class="btns">' + (r.telefono ? '<a class="btn small alt" target="_blank" rel="noopener" href="' + App.wa(r.telefono, 'Hola ' + r.nombre.split(' ')[0] + ' 👋 Te escribimos de ' + P.taller.nombre + ': ' +
-        (msgCliente || '') + '\nTu reserva: ' + link) + '">📲 WhatsApp</a>' : '') +
+        (msgCliente || '') + '\nTu reserva: ' + link + (r.tiene_codigo && conCodigo ? ' (ahí está tu 🔑 código para retirar)' : '')) + '">📲 WhatsApp</a>' : '') +
       (r.cliente_id ? '<button class="small ghost" id="dChat" type="button">💬 Chat</button>' : '') +  // G128 b: chat de la reserva (el mismo de Mensajes)
       '<button class="small ghost" id="dLink">🔗 Enlace del cliente</button>' + (tiene('domicilio') && !['completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio'].includes(r.estado) ? '<button class="small ghost" id="dDom" type="button">🚐 ' + (r.domicilio ? 'Domicilio' : 'A domicilio') + '</button>' : '') + (tiene('pasaporte') ? '<button class="small ghost" id="dPas">🪪 Pasaporte</button>' : P.venta && r.bici ? '<button class="small ghost" type="button" data-sin-atras data-ofrecer="pasaporte">🪪 Pasaporte</button>' : '') + (r.estado === 'completada' && r.telefono && tiene('resenas') && P.taller.google_resenas ? '<a class="btn small ghost" id="dGoo" target="_blank" rel="noopener" href="' + esc(App.wa(r.telefono, 'Hola ' + String(r.nombre || '').split(' ')[0] + ' 👋 Gracias por confiar en ' + P.taller.nombre + ' 🚲 ¿Nos ayudas con una reseña en Google? Es 1 minuto: ' + P.taller.google_resenas)) + '">⭐ Pedir reseña</a>' : '') + (['lista', 'completada'].includes(r.estado) ? (tiene('garantias') ? '<button class="small ghost" id="dGar" type="button">🛡️ Garantía</button>' : P.venta ? '<button class="small ghost" type="button" data-sin-atras data-ofrecer="garantias">🛡️ Garantía</button>' : '') : '') + (r.tiene_comprobante ? '<button class="small ghost" data-comp="' + r.id + '">👁️ Comprobante</button>' : '') + '</div>' +
       (r.estado === 'en_revision' ? botonesRevisar(r) : '') +
@@ -601,6 +640,10 @@
         (ingresoListo() ? '<button class="small ghost" id="dIng" type="button">' + (r.ingreso && r.ingreso.at ? '✏️ Editar' : '＋ Completar') + '</button>' : '') +
         '<button class="small alt" id="dDoc" type="button">🧾 ' + (r.servicio_nombre === 'Presupuesto' ? 'Presupuesto' : 'Orden de trabajo') + '</button></div>' +
         (r.ingreso && r.ingreso.at && window.CFX_INGRESO ? CFX_INGRESO.acta(r.ingreso, { etiquetas: ING.etiquetas }) : '<p class="sub" style="margin:6px 0 0">Sin ingreso: marca lo que trae, cómo llega, N° de serie y firma.</p>') + '</div>' : '') +
+      // G196 #14 🔑 Código de retiro: el cliente lo ve en su link; cualquiera del equipo lo comprueba (no lo ve).
+      (r.tiene_codigo && conCodigo ? '<div class="card" id="dRet"><h2>🔑 Código de retiro</h2>' + (r.retiro_ok_at ? '<p style="margin:0 0 6px"><b>✅ Comprobado</b> <span class="sub">' + App.fCorta(String(r.retiro_ok_at).slice(0, 10)) + '</span>: la bici es de quien la retira.</p>' :
+        '<p class="sub" style="margin-top:0">Al retirar, pídele los 5 dígitos que ve en su link. Si coinciden, la bici es suya.</p>') +
+        '<div class="bt-cod"><input id="dCod" inputmode="numeric" maxlength="5" autocomplete="off" placeholder="00000" aria-label="Código de retiro"><button id="dCodOk" type="button">🔑 Comprobar</button></div><p id="dCodR" style="margin:8px 0 0"></p></div>' : '') +
       (trabajando ? '<div class="card"><h2>🔧 Estado del trabajo</h2><div class="btns" style="margin-top:0">' + (sig ? '<button id="dSig" data-e="' + sig[0] + '">' + sig[1] + '</button>' : '') +
         (['recibida', 'en_reparacion'].includes(r.estado) ? '<button class="alt" data-e="esperando_repuesto">📦 Esperando repuesto</button>' : '') +
         (r.estado === 'lista' && P.puesto !== 'mecanico' ? '<button class="okb" type="button" id="dCobrar">💵 Cobrar y entregar</button>' : '') +
@@ -616,6 +659,7 @@
         '<label for="dNotas">Notas internas (solo el taller)</label><textarea id="dNotas" maxlength="1000">' + esc(r.notas_internas) + '</textarea>' +
         '<div class="row"><div><label for="dMec">Mecánico</label><select id="dMec"><option value="">Sin asignar</option>' + equipo.map((p) => '<option value="' + p.id + '"' + (p.id === r.mecanico_id ? ' selected' : '') + '>' + esc(p.nombre) + '</option>').join('') + '</select></div>' +
         '<div><label for="dProx">Próxima mantención</label><input type="date" id="dProx" value="' + (r.proxima_mantencion || '') + '"></div></div>' +
+        (r.telefono ? '<div class="btns" style="margin-top:6px"><button class="small ghost" type="button" id="dRecC">⏰ Recordatorio de ' + esc(String(r.nombre || '').split(' ')[0] || 'este cliente') + '</button></div>' : '') +  // G196 #11
         '<div class="btns"><button id="dGuardar">💾 Guardar</button><button class="ghost" onclick="window.print()">🖨️ Imprimir</button></div></div>' +
         '<div class="card"><h2>🧾 Revisión de la bici</h2><p class="sub" style="margin-top:0">Toca cada punto: ✅ bien · 🔧 ajustado · 🔁 hay que cambiar. El cliente lo ve en su enlace.</p><div class="check" id="dCheck"></div></div>' +
         '<div class="card"><h2>📸 Fotos de llegada y entrega</h2><div id="dFotos"></div></div>' : '') +
@@ -631,6 +675,23 @@
     const gar = $('dGar'); if (gar) gar.onclick = () => editarGarantia(null, { reserva: r.id, nombre: r.nombre, telefono: r.telefono, bici: r.bici || r.servicio_nombre, detalle: r.servicio_nombre }, () => abrirDetalle(r.id));  // G59h
     if ($('dIng')) $('dIng').onclick = () => editarIngreso(r);  // G142 b
     if ($('dDoc')) $('dDoc').onclick = () => documentoOrden(r);
+    if ($('dRecC')) $('dRecC').onclick = () => editarRecordatorio({ nombre: r.nombre, telefono: r.telefono });  // G196 #11
+    if ($('dCodOk')) {  // G196 #14
+      const cod = $('dCod'), res = $('dCodR');
+      cod.oninput = () => { cod.value = cod.value.replace(/\D/g, '').slice(0, 5); };
+      cod.onkeydown = (e) => { if (e.key === 'Enter') $('dCodOk').click(); };
+      $('dCodOk').onclick = async (e) => {
+        if (cod.value.length !== 5) { res.textContent = 'Son 5 dígitos'; res.className = 'err'; return; }
+        e.target.disabled = true;
+        try {
+          const x = await rpc('taller_retiro_verificar', { p_id: r.id, p_codigo: cod.value });
+          res.className = x.ok ? 'ok' : 'err';
+          res.textContent = x.ok ? '✅ Coincide: la bici es suya. Puedes entregarla.' : x.espera ? '⏳ Muchos intentos: espera ' + x.espera + ' min.' : x.sin ? 'Esta orden no tiene código.' : '❌ No coincide' + (x.quedan ? ' (quedan ' + x.quedan + ' intentos)' : '') + '. No entregues la bici.';
+          if (x.ok) { r.retiro_ok_at = new Date().toISOString(); cod.value = ''; }
+        } catch (x2) { res.className = 'err'; res.textContent = x2.message; }
+        e.target.disabled = false;
+      };
+    }
     const pas = $('dPas'); if (pas) pas.onclick = () => editarPasaporte(r.pasaporte_id || null, { bici: r.bici, dueno: r.nombre, telefono: r.telefono, reserva: r.id }, () => abrirDetalle(r.id));  // G59f
     $('v-detalle').onclick = async (ev) => {
       if (await accionesComunes(ev)) return;
@@ -800,7 +861,25 @@
     pintarClientes();
   }
   let fxC = null;  // QA 1.8.22: barra universal
-  $('cLista').onclick = (e) => { const b = e.target.closest('[data-chat]'); if (b) App.abrirChat(T, b.dataset.chat, b.dataset.n); };
+  $('cLista').onclick = (e) => {
+    const bc = e.target.closest('[data-bicis]'); if (bc) { const c = clientes.find((x) => x.tel_norm === bc.dataset.bicis); if (c) clienteBicis(c); return; }
+    const b = e.target.closest('[data-chat]'); if (b) App.abrirChat(T, b.dataset.chat, b.dataset.n);
+  };
+  // G196 #8 🚲 Las bicis de un cliente: ＋ recibir una (orden nueva con todo relleno) · ⏰ su recordatorio (#11).
+  async function clienteBicis(c) {
+    const d = modal('<h2>🚲 Bicis de ' + esc(c.nombre || 'cliente') + '</h2><p class="sub" style="margin-top:0">Quedan guardadas solas con cada ingreso. Toca una para recibirla de nuevo.</p><div id="cbL"><p class="empty">Cargando…</p></div>' +
+      '<div class="btns"><button class="ghost" data-cerrar>Cerrar</button><button class="alt" id="cbRec" type="button">⏰ Recordatorio</button><button id="cbOtra" type="button">＋ Otra bici</button></div>');
+    let bs = [];
+    try { const x = ((await rpc('taller_cliente_bicis', { p_q: c.telefono })) || []).find((k) => k.tel_norm === c.tel_norm) || {}; bs = x.bicis || []; }
+    catch (e) { d.querySelector('#cbL').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+    if (!d.querySelector('#cbL .err')) d.querySelector('#cbL').innerHTML = bs.length ? '<ul class="list">' + bs.map((b, i) => '<li><div class="grow"><b>🚲 ' + esc(b.modelo) + '</b><div class="sub">' +
+      esc([b.ficha && b.ficha.tipo, b.ficha && b.ficha.aro && 'aro ' + b.ficha.aro, b.ficha && b.ficha.color, b.serie && 'serie ' + b.serie].filter(Boolean).join(' · ') || 'Última vez ' + App.fCorta(String(b.ultima).slice(0, 10))) +
+      '</div></div><button class="small" type="button" data-cb="' + i + '">＋ Recibir</button></li>').join('') + '</ul>' : '<p class="muted">Aún no tiene bicis guardadas: se guardan al recibirla.</p>';
+    const pre = (b) => ({ nombre: c.nombre, telefono: c.telefono, email: c.email || '', bici: b || null });
+    d.querySelector('#cbL').onclick = (e) => { const x = e.target.closest('[data-cb]'); if (x) { d.close(); ordenNueva(false, pre(bs[+x.dataset.cb])); } };
+    d.querySelector('#cbOtra').onclick = () => { d.close(); ordenNueva(false, pre(null)); };
+    d.querySelector('#cbRec').onclick = () => { d.close(); editarRecordatorio(c); };
+  }
   function pintarClientes() {
     const l = clientes;
     const fx = (c) => { const a = { cuenta: c.cuenta ? 'app' : 'sin', marca: [c.premium && 'premium', c.faltas && 'faltas', !c.visitas && 'nuevo'].filter(Boolean).join('|'),
@@ -811,6 +890,7 @@
       (c.premium ? '<span class="pill pro">Premium</span> ' : '') + App.nota(c.nota) +
       '<div class="sub">' + esc(c.telefono || '') + ' · ' + c.visitas + ' visita' + (c.visitas === 1 ? '' : 's') + (c.faltas ? ' · 🚫 ' + c.faltas + ' falta' + (c.faltas > 1 ? 's' : '') : '') +
       (c.gastado ? ' · ' + plata(c.gastado) : '') + (c.ultima ? ' · última ' + App.fCorta(c.ultima) : '') + '</div></div>' +
+      (c.telefono && c.tel_norm ? '<button class="small ghost" type="button" data-bicis="' + esc(c.tel_norm) + '" aria-label="Bicis de ' + esc(c.nombre || '') + '">🚲</button>' : '') +  // G196 #8
       (c.cliente_id ? '<button class="small" data-chat="' + c.cliente_id + '" data-n="' + esc(c.nombre || '') + '">💬</button>' : '') +
       (c.telefono ? '<a class="btn small alt" target="_blank" rel="noopener" href="' + App.wa(c.telefono, 'Hola ' + (c.nombre || '').split(' ')[0] + ' 👋 Te escribimos de ' + P.taller.nombre + '.') + '">📲</a>' : '') + '</li>').join('')
       : '<li class="muted">Tus clientes aparecen aquí cuando reservan.</li>';
@@ -2155,16 +2235,64 @@
         : '<p class="sub">Pídele al dueño del taller que active Premium.</p>') + '</div></div>';
   }
 
+  // G196 #11 ⏰ Recordatorio PROPIO de un cliente: desde la fecha de entrega (editable), cada N meses, M veces. Se reinicia en cada entrega.
+  const sumaMeses = (iso, m) => { const [y, mo, da] = String(iso).split('-').map(Number), f = new Date(Date.UTC(y, mo - 1 + m, 1)), ult = new Date(Date.UTC(f.getUTCFullYear(), f.getUTCMonth() + 1, 0)).getUTCDate();
+    f.setUTCDate(Math.min(da, ult)); return f.toISOString().slice(0, 10); };
+  async function editarRecordatorio(c, alGuardar) {
+    c = c || {};
+    const nuevo = !c.telefono;
+    const d = modal('<h2>⏰ Recordatorio' + (c.nombre ? ' de ' + esc(c.nombre) : '') + '</h2><p class="sub" style="margin-top:0">Le recordamos su mantención (u otra cosa) cada cierto tiempo. Con la app le llega solo; si no, sale en 🔔 Recordatorios para escribirle.</p>' +
+      (nuevo ? '<div class="row"><div><label for="rcN">Nombre</label><input id="rcN" maxlength="80"></div><div><label for="rcT">WhatsApp</label><input id="rcT" inputmode="tel" maxlength="30"></div></div>' : '') +
+      '<div id="rcF"><p class="empty">Cargando…</p></div><p class="err" id="rcErr"></p>');
+    const q = (s) => d.querySelector(s), tel = () => nuevo ? q('#rcT').value : c.telefono;
+    const pintar = (x) => {
+      if (x.bloqueado) { q('#rcF').innerHTML = bloqueadoPremium('⏰ Recordatorios', 'Programa cuándo recordarle a cada cliente su mantención.', 'mantencion') + '<div class="btns"><button class="ghost" data-cerrar>Cerrar</button></div>'; return; }
+      q('#rcF').innerHTML = '<label for="rcD">Desde <span class="sub">(fecha de entrega; vuelve a contar en cada entrega)</span></label><input type="date" id="rcD" value="' + esc(String(x.desde || P.hoy).slice(0, 10)) + '">' +
+        '<div class="row"><div><label for="rcC">Cada (meses)</label><input id="rcC" inputmode="numeric" maxlength="2" value="' + (x.cada || 6) + '"></div><div><label for="rcV">Cuántas veces</label><input id="rcV" inputmode="numeric" maxlength="2" value="' + (x.veces || 1) + '"></div></div>' +
+        '<label for="rcQ">Qué recordar <span class="sub">(opcional)</span></label><input id="rcQ" maxlength="80" placeholder="Mantención, ajuste de cambios…" value="' + esc(x.nota || '') + '">' +
+        '<p class="sub" style="margin:10px 0 0">Fechas:</p><ul class="bt-fechas" id="rcL"></ul>' +
+        '<div class="btns">' + (x.existe ? '<button class="danger" type="button" id="rcB">🗑️ Quitar</button>' : '') + '<button class="ghost" data-cerrar>Cancelar</button><button id="rcOk" type="button">💾 Guardar</button></div>';
+      const fechas = () => {
+        const de = q('#rcD').value, n = Math.min(Math.max(App.numero(q('#rcC').value) || 0, 0), 24), v = Math.min(Math.max(App.numero(q('#rcV').value) || 0, 0), 12);
+        q('#rcL').innerHTML = de && n && v ? Array.from({ length: v }, (_, i) => sumaMeses(de, n * (i + 1))).map((f) => '<li' + (f < P.hoy ? ' class="ya"' : '') + '>' + App.fCorta(f) + '</li>').join('') : '<li>Completa cada cuántos meses y cuántas veces</li>';
+      };
+      ['#rcD', '#rcC', '#rcV'].forEach((s) => q(s).addEventListener('input', fechas)); fechas();
+      q('#rcOk').onclick = async (e) => {
+        e.target.disabled = true;
+        try {
+          await rpc('taller_recordatorio_guardar', { p: { telefono: tel(), nombre: nuevo ? q('#rcN').value : c.nombre, desde: q('#rcD').value, cada: App.numero(q('#rcC').value), veces: App.numero(q('#rcV').value), nota: q('#rcQ').value } });
+          d.close(); toast('⏰ Recordatorio guardado'); if (alGuardar) alGuardar();
+        } catch (x2) { e.target.disabled = false; q('#rcErr').textContent = x2.message; }
+      };
+      const bb = q('#rcB'); if (bb) bb.onclick = async () => {
+        if (!await confirmar('¿Quitar el recordatorio de ' + (c.nombre || 'este cliente') + '? Vuelve al recordatorio general del taller.')) return;
+        try { await rpc('taller_recordatorio_borrar', { p_tel: tel() }); d.close(); toast('Recordatorio quitado'); if (alGuardar) alGuardar(); } catch (x2) { q('#rcErr').textContent = x2.message; }
+      };
+    };
+    if (nuevo) { pintar({ cada: (P.taller || {}).meses_mantencion || 6, veces: 1, desde: P.hoy }); return; }
+    try { pintar(await rpc('taller_recordatorio_ver', { p_tel: c.telefono })); } catch (e) { q('#rcF').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; }
+  }
+
   // ---- Recordatorios de mantención (Premium)
   async function verRecordar() {
     body().innerHTML = '<p class="empty">Cargando…</p>';
     let s;
     try { s = await rpc('taller_recordatorios'); } catch (e) { body().innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
     if (s.bloqueado) { body().innerHTML = bloqueadoPremium('🔔 Recordatorios de mantención', 'Ve qué clientes ya deberían volver y escríbeles con un toque. Con cuenta, les avisamos solos.', 'mantencion'); return; }
-    body().innerHTML = '<div class="card"><h2>🔔 Les toca mantención</h2><p class="muted" style="margin-top:0">Clientes cuya próxima mantención es en los próximos 15 días o ya pasó, y que no han vuelto a reservar.</p><ul class="list">' +
-      (s.lista.map((c) => '<li><div class="grow"><b>' + esc(c.nombre) + '</b><div class="sub">' + esc(c.bici || '') + ' · le toca ' + App.fCorta(c.proxima) + ' · última visita ' + App.fCorta(c.ultima) + '</div></div>' +
-        (c.telefono ? '<a class="btn small" target="_blank" rel="noopener" href="' + App.wa(c.telefono, 'Hola ' + c.nombre.split(' ')[0] + ' 👋 Te escribimos de ' + P.taller.nombre + '. A tu bici ya le toca su mantención 🔧 Reserva aquí: ' + linkReservas()) + '">📲 Recordar</a>' : '') + '</li>').join('')
-        || '<li class="muted">Nadie por recordar 🎉</li>') + '</ul></div>';
+    const prog = s.programados || [];
+    body().innerHTML = '<div class="card"><h2>🔔 Les toca mantención</h2><p class="muted" style="margin-top:0">Clientes cuya próxima mantención es en los próximos 15 días o ya pasó, y que no han vuelto a reservar.</p><ul class="list" id="rcLista">' +
+      (s.lista.map((c) => '<li><div class="grow"><b>' + esc(c.nombre) + '</b>' + (c.regla ? ' <span class="pill info">⏰ propio</span>' : '') + '<div class="sub">' + esc([c.nota, c.bici].filter(Boolean).join(' · ')) + ' · le toca ' + App.fCorta(c.proxima) + (c.regla ? '' : ' · última visita ' + App.fCorta(c.ultima)) + '</div></div>' +
+        (c.telefono ? '<a class="btn small" target="_blank" rel="noopener"' + (c.regla ? ' data-hecho="' + esc(c.telefono) + '"' : '') + ' href="' + App.wa(c.telefono, 'Hola ' + c.nombre.split(' ')[0] + ' 👋 Te escribimos de ' + P.taller.nombre + '. ' + (c.nota ? 'Te recordamos: ' + c.nota + ' 🔧' : 'A tu bici ya le toca su mantención 🔧') + ' Reserva aquí: ' + linkReservas()) + '">📲 Recordar</a>' : '') + '</li>').join('')
+        || '<li class="muted">Nadie por recordar 🎉</li>') + '</ul></div>' +
+      // G196 #11 ⏰ recordatorios propios de cada cliente (editables)
+      '<div class="card"><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap"><h2 class="grow" style="margin:0">⏰ Programados por cliente</h2><button class="small" type="button" id="rcNuevo">＋ Programar</button></div>' +
+      '<p class="sub" style="margin:6px 0 0">Cada cliente con su tiempo: desde la entrega, cada N meses, las veces que quieras. También desde 👤 Clientes → 🚲</p><ul class="list" id="rcProg">' +
+      (prog.map((k, i) => '<li><div class="grow"><b>' + esc(k.nombre || k.telefono) + '</b><div class="sub">' + esc(k.nota || 'Mantención') + ' · cada ' + k.cada + ' mes' + (k.cada > 1 ? 'es' : '') + ' · ' + k.hechos + ' de ' + k.veces +
+        (k.proxima ? ' · próxima ' + App.fCorta(k.proxima) : ' · ✅ terminado') + '</div></div><button class="small ghost" type="button" data-rc="' + i + '">✏️</button></li>').join('') || '<li class="muted">Ninguno aún: usan el general (Configuración → Mantención cada N meses).</li>') + '</ul></div>';
+    const q1 = (x) => body().querySelector(x);
+    q1('#rcNuevo').onclick = () => editarRecordatorio(null, verRecordar);
+    q1('#rcProg').onclick = (e) => { const b = e.target.closest('[data-rc]'); if (b) editarRecordatorio(prog[+b.dataset.rc], verRecordar); };
+    q1('#rcLista').addEventListener('click', (e) => { const a = e.target.closest('[data-hecho]'); if (a) rpc('taller_recordatorio_hecho', { p_tel: a.dataset.hecho }).then(() => setTimeout(verRecordar, 800)).catch(() => {}); });
   }
 
   // ---- Mi cuenta

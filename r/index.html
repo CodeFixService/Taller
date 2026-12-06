@@ -59,6 +59,7 @@
     <div class="card hidden pres" id="cPres"><h2>🧾 Aprueba tu presupuesto</h2><p class="sub" style="margin-top:0">Elige Sí o No en cada arreglo. Solo se cobra lo que apruebes.</p>
       <div id="presItems"></div><p style="margin:10px 0">Total aprobado: <b id="presTot"></b></p><button type="button" id="presEnviar" style="width:100%">Enviar respuesta</button></div>
     <div class="card hidden" id="cTrabajo"><h2>🔧 Tu bici</h2><ul class="tl" id="tl"></ul><div id="detalle"></div></div>
+    <div class="card hidden" id="cRet"><h2>🔑 Código para retirar tu bici</h2><p class="bt-cod-r" id="codRet"></p><p class="sub" style="margin:0">Muéstralo o díctalo al retirar: así el taller sabe que la bici es tuya. No lo compartas.</p></div>
     <div class="card hidden" id="cCheck"><h2>🧾 Revisión de tu bici</h2><div class="check" id="check"></div></div>
     <div class="card hidden" id="cFotos"><h2>📸 Fotos de tu bici</h2><div id="fotos"></div></div>
     <div class="card hidden" id="cCalif"></div>
@@ -106,6 +107,8 @@
     $('cuando').textContent = App.fLarga(r.fecha) + ' · ' + r.hora;
     $('queServ').textContent = [r.servicio, r.bici].filter(Boolean).join(' · ');
     if (r.entrega_estimada && !['completada', 'cancelada', 'rechazada', 'expirada'].includes(r.estado)) $('queServ').textContent += ' · 📦 entrega estimada ' + App.fCorta(r.entrega_estimada);
+    // G196 #14 🔑 código de retiro (solo mientras la bici está en el taller)
+    $('cRet').classList.toggle('hidden', !r.codigo_retiro); $('codRet').textContent = r.codigo_retiro || '';
     const e = ESTADO[r.estado] || [r.estado, ''];
     $('estado').textContent = e[0]; $('estado').className = 'pill ' + e[1];
     $('bWsp').classList.toggle('hidden', !t.telefono);

@@ -675,6 +675,11 @@ alter table public.fotos_trabajo drop constraint if exists fotos_trabajo_tipo_ch
 alter table public.fotos_trabajo add constraint fotos_trabajo_tipo_check check (tipo in ('antes', 'despues', 'dano'));
 -- G142 b 📋 Ingreso de la bici (núcleo CFX_INGRESO): ficha (marca, tipo, aro…), lo que trae, cómo llega, N° de serie, notas y firma.
 alter table public.reservas add column if not exists ingreso jsonb not null default '{}'::jsonb;
+-- G196 #14 🔑 Código de retiro: 5 dígitos que ve SOLO el cliente (su link /r/); el equipo lo comprueba al entregar (taller_retiro_verificar).
+alter table public.reservas add column if not exists codigo_retiro text not null default '';
+alter table public.reservas add column if not exists retiro_ok_at timestamptz;
+alter table public.reservas add column if not exists retiro_fallos int not null default 0;
+alter table public.reservas add column if not exists retiro_fallo_at timestamptz;
 
 -- Comprobantes (imagen liviana). Se borran solos después de N días.
 create table if not exists public.comprobantes (
@@ -1175,6 +1180,9 @@ begin
     'servicio_id', r.servicio_id, 'minutos', (extract(epoch from (r.hora_fin - r.hora)) / 60)::int, 'precio', r.precio, 'nombre', r.nombre, 'telefono', r.telefono, 'bici', r.bici,
     'motivo', r.motivo, 'items', r.items, 'total', r.total, 'diagnostico', r.diagnostico, 'checklist', r.checklist, 'ingreso', r.ingreso, 'presupuesto', r.presupuesto,
     'proxima_mantencion', r.proxima_mantencion, 'saldo_hasta', r.saldo_hasta, 'created_at', r.created_at, 'entrega_estimada', r.entrega_estimada,
+    -- G196 #14 🔑 código para retirar la bici (mientras está en el taller) y si ya se comprobó.
+    'codigo_retiro', case when r.estado in ('confirmada', 'en_revision', 'recibida', 'en_reparacion', 'esperando_repuesto', 'lista') then nullif(r.codigo_retiro, '') end,
+    'retiro_ok_at', r.retiro_ok_at,
     'historial', (select coalesce(jsonb_agg(jsonb_build_object('estado', h ->> 'estado', 'at', h ->> 'at')), '[]') from jsonb_array_elements(r.historial) h),
     'cita', cita, 'cancelar', tipo,
     'reagendar', (r.estado = 'confirmada' and cita - now() >= make_interval(hours => hrs))
@@ -1485,6 +1493,7 @@ language sql stable security definer set search_path = '' as $$
       r.email, r.bici, r.nota, r.servicio_id, r.servicio_nombre, r.precio, r.estado, r.abono_monto, r.abono_estado, r.expira_at,
       r.origen, r.cliente_id, r.mecanico_id, r.items, r.total, r.diagnostico, r.notas_internas, r.proxima_mantencion,
       r.token, r.motivo, r.reagendada, r.created_at, r.comprobante_at, r.saldo_hasta, r.entrega_estimada, r.checklist, r.presupuesto, r.lista_at, r.pasaporte_id, r.domicilio, r.plan_desc, r.ingreso,
+      r.codigo_retiro <> '' as tiene_codigo, r.retiro_ok_at,  -- G196 #14 (el código NO viaja al equipo: solo se comprueba)
       (select p.nombre from public.perfiles p where p.id = r.mecanico_id) as mecanico,
       exists (select 1 from public.comprobantes k where k.reserva_id = r.id) as tiene_comprobante,
       public.nota_cliente(r.telefono) as nota_cliente,
@@ -1552,6 +1561,10 @@ begin
     historial = public.historial_mas(historial, p_estado), updated_at = now()
   where id = r.id;
   if p_estado = 'completada' then perform public.taller_stock_descontar(r.id); end if;  -- G59d 📦 (si tiene el módulo)
+  -- G196 #11 ⏰ el recordatorio propio del cliente vuelve a contar desde esta entrega.
+  if p_estado = 'completada' and r.tel_norm <> '' then
+    update public.recordatorios_cliente set desde = current_date, hechos = 0, updated_at = now() where taller_id = r.taller_id and tel_norm = r.tel_norm;
+  end if;
   perform public.avisar(r.cliente_id,
     case p_estado when 'recibida' then '🚲 Recibimos tu bici' when 'en_reparacion' then '🔧 Tu bici está en reparación'
       when 'esperando_repuesto' then '📦 Esperando un repuesto' when 'lista' then '🔧 Tu bici está lista para retiro'
@@ -1775,12 +1788,21 @@ begin
   if not coalesce((public.limite_taller(tid, 'recordatorios'))::boolean, false) and not public.taller_tiene('mantencion') then
     return jsonb_build_object('bloqueado', true);
   end if;
+  -- G196 #11: el cliente con recordatorio PROPIO (⏰ cada N meses, M veces) sale por su regla, no por la general.
   return jsonb_build_object('lista', (select coalesce(jsonb_agg(x order by x.proxima), '[]') from (
-    select distinct on (r.tel_norm) r.nombre, r.telefono, r.bici, r.proxima_mantencion as proxima, r.fecha as ultima
+    (select distinct on (r.tel_norm) r.nombre, r.telefono, r.bici, r.proxima_mantencion as proxima, r.fecha as ultima, null::text as nota, false as regla
     from public.reservas r where r.taller_id = tid and r.estado = 'completada' and r.proxima_mantencion <= current_date + 15
       and not exists (select 1 from public.reservas z where z.taller_id = tid and z.tel_norm = r.tel_norm and z.fecha > r.fecha
                       and z.estado not in ('expirada', 'rechazada', 'cancelada'))
-    order by r.tel_norm, r.fecha desc) x));
+      and not exists (select 1 from public.recordatorios_cliente k where k.taller_id = tid and k.tel_norm = r.tel_norm)
+    order by r.tel_norm, r.fecha desc)
+    union all
+    select k.nombre, k.telefono, (select z.bici from public.reservas z where z.taller_id = tid and z.tel_norm = k.tel_norm order by z.created_at desc limit 1),
+      public.recordatorio_proxima(k), k.desde, k.nota, true
+    from public.recordatorios_cliente k where k.taller_id = tid and public.recordatorio_proxima(k) <= current_date + 15) x),
+    'programados', (select coalesce(jsonb_agg(jsonb_build_object('nombre', k.nombre, 'telefono', k.telefono, 'desde', k.desde, 'cada', k.cada_meses, 'veces', k.veces,
+      'hechos', k.hechos, 'nota', k.nota, 'proxima', public.recordatorio_proxima(k)) order by public.recordatorio_proxima(k) nulls last, k.nombre), '[]')
+      from public.recordatorios_cliente k where k.taller_id = tid));
 end $$;
 
 -- Limpiar comprobantes ya revisados (botón del taller).
@@ -2224,9 +2246,20 @@ begin
   for r in select x.id, x.cliente_id, t.nombre, t.slug from public.reservas x join public.talleres t on t.id = x.taller_id
            where x.estado = 'completada' and not x.mantencion_avisada and x.cliente_id is not null and x.proxima_mantencion <= current_date
              and (coalesce((public.limite_cliente(x.cliente_id, 'recordatorios'))::boolean, false)
-                  or public.cfx_modulo_de('mantencion', t.owner_id)) loop  -- G59c: o el taller tiene ⏰ Recordatorio de mantención
+                  or public.cfx_modulo_de('mantencion', t.owner_id))  -- G59c: o el taller tiene ⏰ Recordatorio de mantención
+             and not exists (select 1 from public.recordatorios_cliente k where k.taller_id = x.taller_id and k.tel_norm = x.tel_norm) loop  -- G196: tiene el suyo
     perform public.avisar(r.cliente_id, '🔧 Le toca mantención a tu bici', 'Reserva tu hora en ' || r.nombre, '/t/?s=' || r.slug);
     update public.reservas set mantencion_avisada = true where id = r.id;
+  end loop;
+  -- 3c) G196 #11 ⏰ Recordatorio propio de cada cliente (cada N meses, M veces): al cliente con cuenta le llega solo y cuenta 1 vez.
+  for r in select k.taller_id, k.tel_norm, k.nota, t.nombre, t.slug,
+             (select z.cliente_id from public.reservas z where z.taller_id = k.taller_id and z.tel_norm = k.tel_norm and z.cliente_id is not null order by z.created_at desc limit 1) as cli
+           from public.recordatorios_cliente k join public.talleres t on t.id = k.taller_id
+           where public.recordatorio_proxima(k) <= current_date
+             and (coalesce((public.limite_taller(t.id, 'recordatorios'))::boolean, false) or public.cfx_modulo_de('mantencion', t.owner_id)) loop
+    continue when r.cli is null;  -- sin cuenta: lo ve el taller en 🔔 Recordatorios (📲 WhatsApp)
+    perform public.avisar(r.cli, '🔧 ' || coalesce(nullif(r.nota, ''), 'Le toca mantención a tu bici'), 'Reserva tu hora en ' || r.nombre, '/t/?s=' || r.slug);
+    update public.recordatorios_cliente set hechos = hechos + 1, avisado_at = now() where taller_id = r.taller_id and tel_norm = r.tel_norm;
   end loop;
 
   -- 4) Premium por vencer y vencido (talleres y clientes), con botón para pagar.
@@ -12240,6 +12273,160 @@ language sql stable security definer set search_path = '' as $$
   select exists (select 1 from public.perfiles p join public.talleres t on t.id = p.taller_id where p.id = c and p.rol = 'cliente' and t.owner_id = n)
 $$;
 revoke all on function public.cfx_negocio_nombre_app(uuid), public.cfx_recurrente_cliente_app(uuid, uuid) from public, anon, authenticated;
+
+-- ---------- G196 🚲 Bicis del cliente (#8) · ⏰ Recordatorio por cliente (#11) · 🔑 Código de retiro (#14) ----------
+-- 🚲 #8 Cada ingreso deja la bici guardada (en la orden). Cuando el cliente vuelve, al escribir su WhatsApp o nombre salen sus bicis
+-- (órdenes + pasaportes del taller) y se elige con un toque (rellena bici y ficha). Todo el equipo (el que recibe la bici).
+create or replace function public.taller_bicis_de(p_taller uuid, p_tel text) returns jsonb
+language sql stable security definer set search_path = '' as $$
+  select coalesce(jsonb_agg(jsonb_build_object('bici', b.bici, 'modelo', b.modelo, 'ficha', b.ficha, 'serie', b.serie, 'ultima', b.ultima) order by b.ultima desc), '[]') from (
+    select * from (
+      select distinct on (lower(x.bici)) x.bici, x.modelo, x.ficha, x.serie, x.ultima from (
+        select r.bici, coalesce(nullif(r.ingreso -> 'ficha' ->> 'bici', ''), r.bici) as modelo,
+          case when jsonb_typeof(r.ingreso -> 'ficha') = 'object' then r.ingreso -> 'ficha' else '{}'::jsonb end as ficha,
+          coalesce(r.ingreso ->> 'serie', '') as serie, r.created_at as ultima
+        from public.reservas r where r.taller_id = p_taller and r.tel_norm = p_tel and trim(r.bici) <> '' and r.estado <> 'expirada'
+        union all
+        select p.bici, p.bici, case when p.color <> '' then jsonb_build_object('color', p.color) else '{}'::jsonb end, p.serie, p.created_at
+        from public.pasaportes p where p.taller_id = p_taller and p.tel_norm = p_tel
+      ) x where length(coalesce(p_tel, '')) >= 6
+      order by lower(x.bici), x.ultima desc) y
+    order by y.ultima desc limit 8) b
+$$;
+create or replace function public.taller_cliente_bicis(p_q text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid()); q text := left(trim(coalesce(p_q, '')), 60); dig text := regexp_replace(coalesce(p_q, ''), '\D', '', 'g');
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  if length(dig) < 6 and length(q) < 3 then return '[]'::jsonb; end if;  -- 🔒 nada de listar a todos los clientes
+  q := replace(replace(replace(q, '\', ''), '%', ''), '_', '');
+  return (select coalesce(jsonb_agg(jsonb_build_object('nombre', c.nombre, 'telefono', c.telefono, 'email', c.email, 'tel_norm', c.tel_norm,
+      'bicis', public.taller_bicis_de(tid, c.tel_norm)) order by c.ultima desc), '[]') from (
+    select r.tel_norm, (array_agg(r.nombre order by r.created_at desc))[1] as nombre, (array_agg(r.telefono order by r.created_at desc))[1] as telefono,
+      coalesce((array_agg(r.email order by r.created_at desc) filter (where r.email <> ''))[1], '') as email, max(r.created_at) as ultima
+    from public.reservas r
+    where r.taller_id = tid and length(r.tel_norm) >= 6 and r.estado <> 'expirada'
+      and (case when length(dig) >= 6 then strpos(r.tel_norm, dig) > 0 else q <> '' and r.nombre ilike '%' || q || '%' end)
+    group by r.tel_norm order by max(r.created_at) desc limit 5) c);
+end $$;
+revoke all on function public.taller_bicis_de(uuid, text), public.taller_cliente_bicis(text) from public, anon, authenticated;
+grant execute on function public.taller_cliente_bicis(text) to authenticated;
+
+-- ⏰ #11 Recordatorio PROPIO de un cliente: desde (fecha de entrega, editable), cada N meses, M veces. Al entregar otra orden vuelve a contar
+-- (taller_estado). La próxima = desde + N·(hechos+1) meses mientras hechos < veces. Con cuenta → push solo (tareas_periodicas 3c); sin cuenta →
+-- 🔔 Recordatorios con 📲 WhatsApp (al tocarlo cuenta como hecho). Mismo permiso que los recordatorios: Premium o módulo ⏰ mantención.
+create table if not exists public.recordatorios_cliente (
+  taller_id  uuid not null references public.talleres (id) on delete cascade,
+  tel_norm   text not null check (length(tel_norm) between 6 and 20),
+  nombre     text not null default '' check (length(nombre) <= 80),
+  telefono   text not null default '' check (length(telefono) <= 30),
+  desde      date not null default current_date,
+  cada_meses int not null default 6 check (cada_meses between 1 and 24),
+  veces      int not null default 1 check (veces between 1 and 12),
+  hechos     int not null default 0 check (hechos >= 0),
+  nota       text not null default '' check (length(nota) <= 80),
+  avisado_at timestamptz,
+  updated_at timestamptz not null default now(),
+  primary key (taller_id, tel_norm)
+);
+alter table public.recordatorios_cliente enable row level security;  -- sin políticas: solo por las funciones de abajo
+create or replace function public.recordatorio_proxima(k public.recordatorios_cliente) returns date
+language sql immutable set search_path = '' as $$
+  select case when k.hechos < k.veces then (k.desde + make_interval(months => k.cada_meses * (k.hechos + 1)))::date end
+$$;
+create or replace function public.taller_recordar_puede(p_taller uuid) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((public.limite_taller(p_taller, 'recordatorios'))::boolean, false)
+    or public.cfx_modulo_de('mantencion', (select owner_id from public.talleres where id = p_taller))
+$$;
+create or replace function public.taller_recordatorio_ver(p_tel text) returns jsonb
+language plpgsql stable security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid()); tn text := public.tel_norm(p_tel); k public.recordatorios_cliente;
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  if not public.taller_recordar_puede(tid) then return jsonb_build_object('bloqueado', true); end if;
+  select * into k from public.recordatorios_cliente where taller_id = tid and tel_norm = tn;
+  if k.taller_id is not null then
+    return jsonb_build_object('existe', true, 'desde', k.desde, 'cada', k.cada_meses, 'veces', k.veces, 'hechos', k.hechos, 'nota', k.nota, 'proxima', public.recordatorio_proxima(k));
+  end if;
+  -- Sugerido: desde la última entrega, cada los meses de Configuración, 1 vez.
+  return jsonb_build_object('existe', false, 'cada', (select meses_mantencion from public.talleres where id = tid), 'veces', 1, 'hechos', 0, 'nota', '',
+    'desde', coalesce((select max(coalesce(r.completada_at::date, r.fecha)) from public.reservas r where r.taller_id = tid and r.tel_norm = tn and r.estado = 'completada'), current_date));
+end $$;
+create or replace function public.taller_recordatorio_guardar(p jsonb) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid()); tn text := public.tel_norm(p ->> 'telefono'); d date; n int; v int; h int := 0;
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  if not public.taller_recordar_puede(tid) then raise exception 'Activa Premium o el módulo Recordatorio de mantención'; end if;
+  if length(tn) < 6 then raise exception 'El cliente necesita un WhatsApp para recordarle'; end if;
+  begin d := (p ->> 'desde')::date; exception when others then d := null; end;
+  if d is null or d < current_date - 3650 or d > current_date + 730 then raise exception 'Revisa la fecha de inicio'; end if;
+  n := coalesce((p ->> 'cada')::int, 0); v := coalesce((p ->> 'veces')::int, 0);
+  if n not between 1 and 24 then raise exception 'Cada cuántos meses: entre 1 y 24'; end if;
+  if v not between 1 and 12 then raise exception 'Cuántas veces: entre 1 y 12'; end if;
+  -- Las fechas que ya pasaron (antes de hoy) cuentan como hechas: así la próxima es la que viene.
+  while h < v and (d + make_interval(months => n * (h + 1)))::date < current_date loop h := h + 1; end loop;
+  insert into public.recordatorios_cliente as k (taller_id, tel_norm, nombre, telefono, desde, cada_meses, veces, hechos, nota)
+  values (tid, tn, left(trim(coalesce(p ->> 'nombre', '')), 80), left(trim(coalesce(p ->> 'telefono', '')), 30), d, n, v, h, left(trim(coalesce(p ->> 'nota', '')), 80))
+  on conflict (taller_id, tel_norm) do update set nombre = coalesce(nullif(excluded.nombre, ''), k.nombre), telefono = coalesce(nullif(excluded.telefono, ''), k.telefono),
+    desde = excluded.desde, cada_meses = excluded.cada_meses, veces = excluded.veces, hechos = excluded.hechos, nota = excluded.nota, updated_at = now();
+  return public.taller_recordatorio_ver(p ->> 'telefono');
+end $$;
+create or replace function public.taller_recordatorio_borrar(p_tel text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid());
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  delete from public.recordatorios_cliente where taller_id = tid and tel_norm = public.tel_norm(p_tel);
+end $$;
+-- 📲 El taller le escribió por WhatsApp: ese recordatorio cuenta como hecho (pasa a la siguiente fecha).
+create or replace function public.taller_recordatorio_hecho(p_tel text) returns void
+language plpgsql security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid());
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  update public.recordatorios_cliente set hechos = least(hechos + 1, veces), avisado_at = now(), updated_at = now()
+  where taller_id = tid and tel_norm = public.tel_norm(p_tel) and hechos < veces and public.recordatorio_proxima(recordatorios_cliente) <= current_date + 15;
+end $$;
+revoke all on function public.recordatorio_proxima(public.recordatorios_cliente), public.taller_recordar_puede(uuid), public.taller_recordatorio_ver(text),
+  public.taller_recordatorio_guardar(jsonb), public.taller_recordatorio_borrar(text), public.taller_recordatorio_hecho(text) from public, anon, authenticated;
+grant execute on function public.taller_recordatorio_ver(text), public.taller_recordatorio_guardar(jsonb), public.taller_recordatorio_borrar(text),
+  public.taller_recordatorio_hecho(text) to authenticated;
+
+-- 🔑 #14 Código de retiro: 5 dígitos al azar en cada orden/reserva nueva (y las que siguen en el taller lo reciben al correr esto).
+create or replace function public.reserva_codigo_retiro() returns trigger
+language plpgsql set search_path = '' as $$
+begin
+  if coalesce(new.codigo_retiro, '') !~ '^[0-9]{5}$' then new.codigo_retiro := lpad((floor(random() * 100000))::int::text, 5, '0'); end if;
+  return new;
+end $$;
+drop trigger if exists zz_codigo_retiro on public.reservas;
+create trigger zz_codigo_retiro before insert on public.reservas for each row execute function public.reserva_codigo_retiro();
+update public.reservas set codigo_retiro = lpad((floor(random() * 100000))::int::text, 5, '0')
+where codigo_retiro = '' and estado in ('por_pagar', 'en_revision', 'confirmada', 'recibida', 'en_reparacion', 'esperando_repuesto', 'lista');
+-- Cualquier rol del equipo lo comprueba (no lo ve). 🛡️ 5 errores seguidos → espera 10 minutos.
+create or replace function public.taller_retiro_verificar(p_id uuid, p_codigo text) returns jsonb
+language plpgsql security definer set search_path = '' as $$
+declare tid uuid := public.taller_de(auth.uid()); r public.reservas; c text := regexp_replace(coalesce(p_codigo, ''), '\D', '', 'g');
+begin
+  if tid is null then raise exception 'Sin acceso'; end if;
+  select * into r from public.reservas where id = p_id and taller_id = tid for update;
+  if r.id is null then raise exception 'Orden no encontrada'; end if;
+  if r.codigo_retiro = '' then return jsonb_build_object('ok', false, 'sin', true); end if;
+  if r.retiro_fallos >= 5 and r.retiro_fallo_at > now() - interval '10 minutes' then
+    return jsonb_build_object('ok', false, 'espera', ceil(extract(epoch from (r.retiro_fallo_at + interval '10 minutes' - now())) / 60)::int);
+  end if;
+  if c = r.codigo_retiro then
+    update public.reservas set retiro_ok_at = now(), retiro_fallos = 0, updated_at = now() where id = r.id;
+    return jsonb_build_object('ok', true);
+  end if;
+  update public.reservas set retiro_fallos = case when retiro_fallo_at is null or retiro_fallo_at <= now() - interval '10 minutes' then 1 else retiro_fallos + 1 end,
+    retiro_fallo_at = now() where id = r.id returning retiro_fallos into r.retiro_fallos;
+  return jsonb_build_object('ok', false, 'quedan', greatest(5 - r.retiro_fallos, 0));
+end $$;
+revoke all on function public.reserva_codigo_retiro(), public.taller_retiro_verificar(uuid, text) from public, anon, authenticated;
+grant execute on function public.taller_retiro_verificar(uuid, text) to authenticated;
 
 -- ---------- G195 🧩 MÓDULOS COMERCIALES: las fichas de BiciTaller en el registro del núcleo (CM → Control → 🧩 Módulos) ----------
 -- Se registran 1 vez (insert … on conflict do nothing: lo que Josué edite en el CM nunca se pisa). Orden = el de la lista.

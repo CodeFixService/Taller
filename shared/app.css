@@ -259,3 +259,18 @@ input[type=time].hora { min-width: 0; flex: 1 1 0; padding: 8px 4px; font-size: 
 
 /* Ícono real de la app (icons/icon-192.png) cuando el taller no tiene logo ni ícono propio: ingreso, cabecera y portada. */
 .logo.cfx-app-ico { background: #0b1020 url(../icons/icon-192.png) center / cover no-repeat !important; color: transparent; }
+
+/* G196 #8 🚲 Bicis guardadas del cliente que vuelve (ingreso) · #11 ⏰ fechas del recordatorio · #14 🔑 código de retiro */
+.bt-sus:empty { display: none; }
+.bt-sus { display: grid; gap: 8px; margin-top: 8px; }
+.bt-sus-c { border: 1px solid var(--cfx-borde, rgba(100,116,139,.35)); border-radius: 12px; padding: 8px; min-width: 0; }
+.bt-sus-b { display: flex; flex-wrap: wrap; gap: 6px; }
+.bt-sus-b button { max-width: 100%; white-space: normal; text-align: left; margin: 0; }
+.bt-sus-b button[aria-pressed=true] { background: var(--brand); border-color: var(--brand); color: #fff; }
+.bt-fechas { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0 0; padding: 0; list-style: none; }
+.bt-fechas li { padding: 4px 10px; border-radius: 99px; font-size: 13px; background: var(--cfx-fondo-2, rgba(100,116,139,.14)); }
+.bt-fechas li.ya { opacity: .55; text-decoration: line-through; }
+.bt-cod { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.bt-cod input { flex: 1 1 120px; min-width: 0; max-width: 180px; font-size: 22px; letter-spacing: 6px; text-align: center; }
+.bt-cod-r { font-size: 30px; font-weight: 800; letter-spacing: 8px; margin: 4px 0; }
+#dCodR.ok { color: var(--ok); font-weight: 700; }
