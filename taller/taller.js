@@ -2421,22 +2421,25 @@
   // ---- Mi cuenta
   function verCuenta() {
     // Nombre, WhatsApp, modo, contraseña y notificaciones: en Configuración del menú Más (perfil común del núcleo).
-    body().innerHTML = '<div class="card"><p class="muted" style="margin-top:0">' + esc(yo.email) + ' · ' + (yo.rol === 'taller' ? 'Dueño del taller' : 'Equipo') + '</p>' +
-      '<div id="uSop"></div>' +
-      (P.dueno ? '<h3>🧹 Comprobantes</h3><p class="sub" style="margin:0">Se borran solos a los ' + ((pub.config || {}).dias_comprobantes || 30) + ' días. Descarga los que quieras guardar antes de limpiar.</p>' +
-        '<div class="btns"><button class="ghost" id="uLimpiar">Borrar comprobantes ya revisados</button></div>' +
-        '<h3>🪪 Identidad</h3><div class="btns"><button class="ghost" id="uVerif">🪪 Verificar mi identidad</button></div>' +
-        '<h3>💾 Respaldo</h3><p class="sub" style="margin:0">Descarga en Excel tus reservas, clientes, servicios, promociones y calificaciones. Los avisos y mensajes se borran solos a los 30 días (te avisamos antes).</p>' +
-        '<div class="btns"><button class="ghost" id="uRespaldo">⬇️ Descargar respaldo (Excel)</button></div>' : '') +
-      '<div class="btns"><button class="danger" id="uSalir">Cerrar sesión</button></div></div>';
-    const sop = (pub.config || {}).soporte_whatsapp;
-    if (sop) $('uSop').innerHTML = '<a class="btn alt block" target="_blank" rel="noopener" href="' + App.wa(sop, 'Hola 👋 Soy ' + yo.nombre + ' de ' + P.taller.nombre + ' (BiciTaller).') + '">📲 Escribir al soporte por WhatsApp</a>';
-    $('uSalir').onclick = () => App.salir();
-    if ($('uVerif')) $('uVerif').onclick = () => CFX_VERIFICAR.abrir({ rpc });
-    const ur = $('uRespaldo');
-    if (ur) ur.onclick = async () => { try { CFX_RESPALDO.excel('respaldo-' + P.taller.nombre, await rpc('mi_respaldo')); toast('💾 Respaldo descargado'); } catch (e) { toast(e.message); } };
-    const ul = $('uLimpiar');
-    if (ul) ul.onclick = async () => { if (!await confirmar('¿Borrar todos los comprobantes ya revisados? No se puede deshacer.')) return; try { const n = await rpc('taller_limpiar_comprobantes'); toast('🧹 ' + n + ' borrados'); } catch (e) { toast(e.message); } };
+    // G196 #5: mismo modelo que las otras apps (filas del núcleo .cfx-lista/.cfx-fila: ícono · qué es · ›), no botones sueltos.
+    const sop = (pub.config || {}).soporte_whatsapp, I = window.CodeFixIconos, ic = (e, n) => (I && I.svg && I.svg(n)) || e;
+    const fila = (k, e, n, t, d, rojo) => '<button type="button" class="cfx-fila' + (rojo ? ' cfx-fila-rojo' : '') + '" data-u="' + k + '"><span class="cfx-fila-ic no-ico">' + ic(e, n) + '</span>' +
+      '<span class="cfx-fila-t"><b>' + esc(t) + '</b>' + (d ? '<small>' + esc(d) + '</small>' : '') + '</span>' + (rojo ? '' : '<span class="cfx-fila-chev">›</span>') + '</button>';
+    body().innerHTML = '<p class="muted" style="margin:0 4px 10px">' + esc(yo.email) + ' · ' + (yo.rol === 'taller' ? 'Dueño del taller' : 'Equipo') + '</p><div class="cfx-lista" id="uLista">' +
+      (sop ? fila('sop', '📲', 'celular', 'Escribir al soporte', 'Por WhatsApp') : '') +
+      (P.dueno ? fila('limpiar', '🧹', 'escoba', 'Borrar comprobantes ya revisados', 'Se borran solos a los ' + ((pub.config || {}).dias_comprobantes || 30) + ' días. Descarga antes los que quieras guardar.') +
+        fila('verif', '🪪', 'carnet', 'Verificar mi identidad', '') +
+        fila('respaldo', '💾', 'bajar', 'Descargar respaldo (Excel)', 'Reservas, clientes, servicios, promociones y calificaciones. Avisos y mensajes se borran solos a los 30 días.') : '') +
+      fila('salir', '🚪', 'puerta', 'Cerrar sesión', '', true) + '</div>';
+    body().querySelector('#uLista').onclick = async (e) => {
+      const b = e.target.closest('[data-u]'); if (!b) return;
+      const k = b.dataset.u;
+      if (k === 'sop') window.open(App.wa(sop, 'Hola 👋 Soy ' + yo.nombre + ' de ' + P.taller.nombre + ' (BiciTaller).'), '_blank', 'noopener');
+      else if (k === 'salir') App.salir();
+      else if (k === 'verif') CFX_VERIFICAR.abrir({ rpc });
+      else if (k === 'respaldo') { try { CFX_RESPALDO.excel('respaldo-' + P.taller.nombre, await rpc('mi_respaldo')); toast('💾 Respaldo descargado'); } catch (err) { toast(err.message); } }
+      else if (k === 'limpiar') { if (!await confirmar('¿Borrar todos los comprobantes ya revisados? No se puede deshacer.')) return; try { const n = await rpc('taller_limpiar_comprobantes'); toast('🧹 ' + n + ' borrados'); } catch (err) { toast(err.message); } }
+    };
   }
 
   /* ---------- Inicio ---------- */

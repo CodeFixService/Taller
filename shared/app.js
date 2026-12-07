@@ -222,10 +222,22 @@
     const adm = c.rol === 'admin' || c.rol === 'socio';
     window.CFX_AYUDA_PEND = Object.assign(window.CFX_AYUDA_PEND || {}, { rpc, app: 'taller', admin: adm, equipo_redes: ['taller', 'equipo'].includes(c.rol), socio: c.rol === 'socio', premium: !!c.premium, id: c.id, hasta: c.premium_hasta || (c.taller && c.taller.premium_hasta),
       nombre: c.nombre || (c.taller && c.taller.nombre), email: c.email, quitar: '#hRol, #perfilBtn, #chatBtn', salir,
-      cuenta: adm ? '#cuenta' : c.rol === 'cliente' ? '#cuenta' : '#mas/cuenta', panel: adm && !/\/admin\//.test(location.pathname) ? ROOT + 'admin/' : null });
+      cuenta: adm ? '#cuenta' : c.rol === 'cliente' ? '#cuenta' : '#mas/cuenta', panel: adm && !/\/admin\//.test(location.pathname) ? ROOT + 'admin/' : null,
+      // G196 #1 🔔: la campana abre la MISMA ventana de avisos del núcleo que las otras apps (deslizar = borrar; tocar = va a su pantalla o muestra el texto).
+      avisos: avisosNucleo(c) });
     window.CFX_PERFIL_APP = perfilApp(c);
     if (window.CFX_AYUDA) window.CFX_AYUDA.iniciar(window.CFX_AYUDA_PEND);
     return c;
+  }
+  // G196 #1: avisos de BiciTaller (tabla notificaciones) en el formato de la ventana del núcleo.
+  function avisosNucleo(c) {
+    return {
+      lista: async () => ((await q(sb.from('notificaciones').select('id,titulo,cuerpo,url,leida,created_at').order('created_at', { ascending: false }).limit(60))) || [])
+        .map((a) => ({ id: a.id, titulo: a.titulo, cuerpo: a.cuerpo, fecha: a.created_at, leido: !!a.leida, url: a.url || '' })),
+      leer: (id) => q(sb.from('notificaciones').update({ leida: true }).eq('id', id)),
+      borrar: (id) => q(sb.from('notificaciones').delete().eq('id', id)),
+      limpiar: () => q(sb.from('notificaciones').delete().eq('para', c.id))
+    };
   }
   // Perfil común del núcleo (ayuda.js → CFX_PERFIL): aquí solo cómo guarda BiciTaller.
   //   Cliente Premium: foto, ícono, color y descripción (cliente_estilo). Admin: el color es el de la app (color_app). Taller: sus colores van en Más → Perfil del taller.
@@ -353,10 +365,15 @@
     async function cargar() {
       try { avisos = await q(sb.from('notificaciones').select('*').order('created_at', { ascending: false }).limit(60)); } catch (e) { return; }
       const n = avisos.filter((a) => !a.leida).length;
+      if (nucleo()) { global.CFX_AYUDA.avisos(); document.dispatchEvent(new CustomEvent('bt:avisos', { detail: n })); return; }
       badge.textContent = n > 99 ? '99+' : n; badge.classList.toggle('hidden', !n);
       document.dispatchEvent(new CustomEvent('bt:avisos', { detail: n }));
     }
+    // G196 #1: con el núcleo cargado la campana abre la ventana común (ayuda.js la toma con data-cfx-campana); el número lo pone el núcleo.
+    const nucleo = () => !!(global.CFX_AYUDA && global.CFX_AYUDA.ventanaAvisos && (global.CFX_AYUDA_PEND || {}).avisos);
+    if (nucleo()) { badge.remove(); btn.dataset.cfxCampana = '1'; }
     btn.onclick = () => {
+      if (nucleo()) { global.CFX_AYUDA.ventanaAvisos(); return; }
       const d = modal('<div style="display:flex;align-items:center;gap:8px"><h2 style="flex:1;margin:0">🔔 Avisos</h2><button class="small ghost" data-cerrar>Cerrar</button></div>' +
         '<div id="btAvisos" style="max-height:65vh;overflow:auto;margin-top:6px">' + (avisos.length ? avisos.map((a, i) =>
           '<div class="notif' + (a.leida ? '' : ' nueva') + '" data-i="' + i + '" data-url="' + esc(a.url || '') + '" style="position:relative;padding-right:34px"><b>' + esc(a.titulo) + '</b><div class="sub">' + esc(a.cuerpo) + '</div><div class="sub">' + hace(a.created_at) + '</div>' +

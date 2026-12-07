@@ -18,7 +18,7 @@
 <script src="../shared/seguro.js"></script>
 <script src="../shared/carga.js"></script>
 <script src="../shared/humano.js"></script>
-<script>window.CFX_BARRA = { orden: ['inicio', 'historial', '+', 'plan', 'cuenta'], nuevo: { texto: 'Reservar', ir: 'inicio', click: '#bReservar' } }; // barra de abajo (núcleo)</script>
+<script>window.CFX_BARRA = { orden: ['inicio', 'historial', '+', 'mensajes', 'cuenta'], nuevo: { texto: 'Reservar', ir: 'inicio', click: '#bReservar' } }; // barra de abajo (núcleo)</script>
 </head>
 <body class="con-tabs">
 <header class="top">
@@ -49,29 +49,35 @@
     <div class="card"><h2>🚲 Historial de mi bici</h2><p class="sub" id="hLim" style="margin-top:0"></p><div class="grid" id="hist"></div></div>
   </section>
 
-  <section class="view" id="v-plan">
+  <!-- G196 #2: 💬 Mensajes = chat con el taller (antes el ❓ rojo de arriba) + avisos al teléfono + sumar bici + compartir. Premium y puntos → 👤 Cuenta. -->
+  <section class="view" id="v-mensajes">
+    <div class="card"><h2>💬 Mensajes con el taller</h2><p class="sub" style="margin-top:0">¿Dudas con tu bici o tu reserva? Escríbele al taller: te responde aquí y te llega el aviso al teléfono.</p>
+      <div class="btns"><button type="button" id="mChat">💬 Escribir al taller <span class="pill bad chat-num hidden"></span></button><a class="btn alt" id="mWsp" target="_blank" rel="noopener">📲 WhatsApp</a></div>
+      <div id="mPush"></div></div>
+    <div class="card"><h2>🚲 Mis bicis</h2><p class="sub" style="margin-top:0">Súmala para tener su QR de seguridad y que el taller la reconozca al llegar.</p>
+      <div class="btns"><button type="button" id="mBici">➕ Registrar mi bici</button><button type="button" class="alt" id="mBicis">Ver mis bicis</button></div></div>
+    <div class="card"><h2>📣 Compartir</h2><p class="sub" style="margin-top:0">Manda el link de tu taller: tus amigos reservan su hora y se crean su cuenta gratis.</p>
+      <div class="btns"><button type="button" id="mCompartir">📤 Compartir</button><button type="button" class="alt" id="mQR">QR</button></div></div>
+  </section>
+
+  <section class="view" id="v-plan" data-tab="cuenta">
     <div id="planBody"></div>
   </section>
 
   <section class="view" id="v-cuenta">
     <!-- Menú común del núcleo (CFX_MENU): perfil arriba, tu calificación y Cuenta y ayuda; cada opción se abre en una hoja -->
     <div id="cPerfil"></div>
+    <div class="card cfx-oc" id="cPuntos"></div>
     <div class="card cfx-oc" id="cCalif">
       <p class="muted" id="cEmail" style="margin-top:0"></p>
       <div class="aviso"><div class="grow">Tu calificación como cliente: <span id="cNota"></span><div class="sub">La ponen los talleres según puntualidad y trato. Solo se ve el promedio.</div></div></div>
     </div>
   </section>
 </main>
-<button class="flotante" id="ayuda" type="button" title="¿Necesitas ayuda? Escríbele al taller" style="bottom:calc(86px + env(safe-area-inset-bottom))"></button>
-<script>(function () {
-  // El ❓ va en la cabecera (junto a la campana) apenas esta se arma: flotando tapaba botones de las tarjetas.
-  const b = document.getElementById('ayuda'); let n = 0;
-  const mover = setInterval(() => { const c = document.querySelector('header .cfx-cab'); if (c) { c.insertBefore(b, c.querySelector('.cfx-plan')); b.classList.add('en-cab'); b.removeAttribute('style'); } if (c || ++n > 40) clearInterval(mover); }, 250);
-})();</script>
 <nav class="tabs">
   <button data-v="inicio"><span class="i">🏠</span>Inicio</button>
   <button data-v="historial"><span class="i">🚲</span>Mi bici</button>
-  <button data-v="plan"><span class="i">⭐</span>Premium</button>
+  <button data-v="mensajes"><span class="i">💬</span>Mensajes</button>
   <button data-v="cuenta"><span class="i">👤</span>Cuenta</button>
 </nav>
 <script src="../shared/config.js?v=2.2"></script>
@@ -123,7 +129,8 @@
     $('cEmail').textContent = yo.email; $('cNota').innerHTML = App.nota(D.mi_nota);
     if (window.CFX_MENU && !$('cPerfil').dataset.pf) { $('cPerfil').dataset.pf = '1'; window.CFX_MENU.montar($('cPerfil'), [
       { k: 'calif', ico: '⭐', t: 'Mi calificación como cliente', d: 'Puntualidad y trato', grupo: 'Tu cuenta', nodo: $('cCalif') },
-      { k: 'premium', ico: '💎', t: D.premium ? 'Mi Premium' : 'Hazte Premium', dato: D.premium ? 'Premium' : 'Free', grupo: 'Tu cuenta', accion: () => document.querySelector('nav.tabs [data-v="plan"]').click() },
+      { k: 'premium', ico: '💎', t: D.premium ? 'Mi Premium' : 'Hazte Premium', dato: D.premium ? 'Premium' : 'Free', grupo: 'Tu cuenta', accion: () => ver('plan') },
+      { k: 'puntos', ico: '🎟️', t: 'Mis puntos y premios', d: 'Lo que llevas en tu taller', grupo: 'Tu cuenta', nodo: $('cPuntos'), abrir: () => { pintarPuntos(); } },
       { k: 'tienes', ico: '🚀', t: '¿Tienes un taller?', d: 'Súmalo gratis', grupo: 'Tu cuenta', ir: '../n/#taller' }], { perfil: { alGuardar: () => { Object.assign(yo, App.cuenta); return cargar(); } } }); }
   }
 
@@ -144,14 +151,27 @@
     if ($('pPagar')) $('pPagar').onclick = () => CFX_PAGOS.abrir({ rpc, alPagar: verPlan });
   }
 
-  App.pestanas((v) => { if (v === 'plan') verPlan(); if (v === 'inicio' || v === 'historial') cargar().catch(() => {}); });
+  // G196 #2 🎟️ Puntos (módulo del taller): se calculan de lo que pagaste; solo aparece si tu taller lo tiene.
+  async function pintarPuntos() {
+    let L = []; try { L = await rpc('cliente_puntos'); } catch (e) { $('cPuntos').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
+    $('cPuntos').innerHTML = '<h2>🎟️ Mis puntos y premios</h2>' + (L.length ? L.map((p) => '<div class="aviso"><div class="grow"><b>' + esc(p.taller) + ': ' + (+p.saldo || 0) + ' punto' + (+p.saldo === 1 ? '' : 's') + '</b>' +
+      '<div class="sub">1 punto cada ' + plata(p.cfg.cada) + ' · te faltan ' + plata(p.falta) + ' para el siguiente</div></div></div><ul class="list">' +
+      (p.cfg.premios || []).map((x) => '<li><span class="grow">🎁 ' + esc(x.t) + '</span><span class="pill' + ((+p.saldo || 0) >= x.pts ? ' ok' : '') + '">' + x.pts + ' pts</span></li>').join('') + '</ul>').join('') +
+      '<p class="sub">Para canjear, pídeselo al taller cuando vayas.</p>' : '<p class="muted" style="margin:0">Tu taller aún no tiene puntos y premios.</p>');
+  }
+
+  const ver = App.pestanas((v) => { if (v === 'plan') verPlan(); if (v === 'mensajes') App.ofrecerPush($('mPush')); if (v === 'inicio' || v === 'historial') cargar().catch(() => {}); });
   try { await cargar(); } catch (e) { $('cargando').textContent = '⚠️ ' + e.message; return; }
   $('cargando').classList.add('hidden');
   const h = location.hash.slice(1);
-  const ir = ['inicio', 'historial', 'plan', 'cuenta'].includes(h) ? h : 'inicio';
-  document.querySelector('nav.tabs [data-v="' + ir + '"]').click();
+  const ir = ['inicio', 'historial', 'mensajes', 'plan', 'cuenta'].includes(h) ? h : 'inicio';
+  ver(ir);
   App.campana($('campana'));
-  App.chatBoton($('ayuda'), '❓');
+  App.chatBoton($('mChat'), '💬');
+  $('mChat').insertAdjacentText('beforeend', ' Escribir al taller');
+  $('mWsp').classList.toggle('hidden', !D.taller.telefono);
+  if (D.taller.telefono) $('mWsp').href = App.wa(D.taller.telefono, 'Hola 👋 Soy ' + yo.nombre + '.');
+  $('mBicis').onclick = () => { ver('inicio'); $('cBicis').scrollIntoView({ behavior: 'smooth' }); };
   const linkTaller = () => App.ROOT + 't/?s=' + encodeURIComponent(D.taller.slug);
   $('invCompartir').onclick = () => App.compartir(linkTaller(), '🚲 Yo llevo mi bici a ' + D.taller.nombre + '. Reserva tu hora aquí y sigue tu bici desde el celular', D.taller.nombre);
   // G91 📍 Mis bicis: el QR de seguridad se activa SOLO cuando el dueño la reporta (en su ficha con clave: ../p/?t=…&c=…).
@@ -173,6 +193,9 @@
       catch (err) { App.toast(err.message); }
     };
   };
+  $('mBici').onclick = () => $('bNuevaBici').click();
+  $('mCompartir').onclick = () => $('invCompartir').click();
+  $('mQR').onclick = () => $('invQR').click();
   $('invQR').onclick = () => App.verQR({ url: linkTaller(), titulo: 'Invita a tus amigos', archivo: 'qr-' + D.taller.slug + '.gif' });
   App.pie();
 })();
