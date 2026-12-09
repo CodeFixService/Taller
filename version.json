@@ -1,6 +1,6 @@
 {
-  "version": "3.98",
-  "bd": "2.87",
+  "version": "3.99",
+  "bd": "2.88",
   "funcion": "2.4",
-  "notas": "🚲 Bicis del cliente guardadas · 🔑 código de retiro · 🎟️ puntos y premios · 🔔 avisos como en las otras apps · 💬 Mensajes del cliente."
+  "notas": "🛠️ Arreglos: los avisos de módulos por vencer ya no fallan si una cuenta fue borrada · el estado del servidor responde rápido."
 }
