@@ -253,11 +253,11 @@
     zonas: ['Marco', 'Horquilla / suspensión', 'Rueda delantera', 'Rueda trasera', 'Frenos', 'Cambios', 'Transmisión', 'Dirección', 'Manubrio y puños', 'Asiento', 'Pedales', 'Batería (e-bike)']
   };
   const ingresoListo = () => !!(window.CFX_INGRESO && window.CFX_CATALOGO);
-  const montarIngreso = (el, datos, firma) => CFX_INGRESO.montar(el, { rpc, datos, ficha: ING.ficha, accesorios: ING.accesorios, zonas: ING.zonas, serie: true, fotos: 4, firma,
+  const montarIngreso = (el, datos, firma) => CFX_INGRESO.montar(el, { rpc, datos, ficha: ING.ficha, accesorios: ING.accesorios, zonas: ING.zonas, serie: true, fotos: 3, firma,
     textoFirma: 'El cliente firma con el dedo: deja la bici con lo marcado arriba en ' + P.taller.nombre + '.' });
   async function subirFotosIngreso(id, fotos) {
     let n = 0;
-    for (const f of fotos) { try { await rpc('taller_foto_subir', { p_reserva: id, p_tipo: 'antes', p_imagen: f }); n++; } catch (e) { toast(e.message); break; } }
+    for (const f of fotos) { try { await rpc('taller_foto_subir', { p_reserva: id, p_tipo: 'antes', p_imagen: f }); n++; copiaFoto(f, id, 'llegada'); } catch (e) { toast(e.message); break; } }
     return n;
   }
   // G196 #8 🚲 Cliente que vuelve: al escribir su WhatsApp (6+ dígitos) o nombre (3+ letras) salen SUS bicis guardadas (de sus órdenes y pasaportes).
@@ -741,7 +741,7 @@
           const antes = new Set(fotosR.map((x) => x.id));
           fotosR = await rpc('taller_foto_subir', { p_reserva: detalle.id, p_tipo: 'dano', p_imagen: await App.comprimirFoto(f) });
           const nueva = fotosR.find((x) => x.tipo === 'dano' && !antes.has(x.id));
-          if (nueva) { items[i].foto = nueva.id; await guardarTrabajo(true); }
+          if (nueva) { items[i].foto = nueva.id; copiaFoto(f, detalle.id, 'dano'); await guardarTrabajo(true); }
           pintarItems(); toast('📸 Foto del daño guardada');
         } catch (err) { toast(err.message); }
       };
@@ -792,6 +792,18 @@
     };
   }
   let volverA = 'reservas';
+  // G202 #21 📲 Copia de cada foto de la orden en el teléfono (Descargas/galería): a los 7 días de cerrar la orden se borran de la nube.
+  const copiaOn = () => { try { return localStorage.getItem('tl_foto_copia') !== '0'; } catch (e) { return true; } };
+  function copiaFoto(src, id, tipo) {
+    if (!copiaOn() || !src) return;
+    try {
+      const u = typeof src === 'string' ? src : URL.createObjectURL(src), a = document.createElement('a');
+      const ext = /webp/.test(typeof src === 'string' ? src.slice(0, 30) : src.type) ? 'webp' : /png/.test(typeof src === 'string' ? src.slice(0, 30) : src.type) ? 'png' : 'jpg';
+      a.href = u; a.download = 'orden-' + String(id || '').slice(0, 6) + '-' + tipo + '-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '') + '.' + ext;
+      a.hidden = true; document.body.appendChild(a); a.click(); a.remove();
+      if (u !== src) setTimeout(() => URL.revokeObjectURL(u), 4000);
+    } catch (e) { /* sin copia: la foto igual quedó en la orden */ }
+  }
   // G59 📸 Fotos de llegada y entrega (GRATIS): el cliente las ve en el enlace de su reserva y, si es Premium, siempre en su historial.
   async function pintarFotos(id) {
     const el = $('dFotos');
@@ -800,15 +812,19 @@
     if (detalle && detalle.id === id) { fotosR = fotos; if ($('dItems') && items.some((it) => it.foto)) pintarItems(); }  // G91 📸 las del daño van en su ítem
     fotos = fotos.filter((f) => f.tipo !== 'dano');
     const n = (t) => fotos.filter((f) => f.tipo === t).length;
-    el.innerHTML = '<p class="sub" style="margin-top:0">Hasta 2 al llegar y 2 al entregar. Te cuidan si hay reclamos y el cliente las ve en su enlace.</p>' +
+    const rs = detalle && detalle.id === id && detalle.fotos_resumen;  // G202 #21: ya se borraron (7 días tras cerrar)
+    el.innerHTML = '<p class="sub" style="margin-top:0">Hasta 3 al llegar y 3 al entregar. Te cuidan si hay reclamos y el cliente las ve en su enlace. Se borran 7 días después de cerrar la orden: guarda la copia en tu teléfono.</p>' +
+      (rs && !fotos.length ? '<p class="sub">🗂️ Resumen: ' + (+rs.antes || 0) + ' de llegada, ' + (+rs.despues || 0) + ' de entrega y ' + (+rs.dano || 0) + ' de daños. Se borraron el ' + esc(String(rs.borradas || '').slice(0, 10).split('-').reverse().join('/')) + '.</p>' : '') +
       (fotos.length ? '<div class="fotos">' + fotos.map((f) => '<figure><img alt="Foto ' + f.tipo + '" src="' + f.imagen + '"><figcaption>' + (f.tipo === 'antes' ? 'Llegada' : 'Entrega') + '</figcaption>' +
         '<button class="small danger" type="button" data-fx="' + f.id + '" aria-label="Borrar foto">✕</button></figure>').join('') + '</div>' : '') +
-      '<div class="btns">' + ['antes', 'despues'].map((t) => n(t) < (t === 'antes' ? 4 : 2) ? '<label class="btn alt" style="margin:0;color:var(--brand)">📷 ' + (t === 'antes' ? 'Llegada' : 'Entrega') +
+      (rs ? '' : '<label class="sub" style="display:flex;gap:6px;align-items:center;margin:4px 0"><input type="checkbox" id="dFCopia"' + (copiaOn() ? ' checked' : '') + '> 📲 Guardar copia en mi teléfono</label>') +
+      '<div class="btns">' + (rs ? [] : ['antes', 'despues']).map((t) => n(t) < 3 ? '<label class="btn alt" style="margin:0;color:var(--brand)">📷 ' + (t === 'antes' ? 'Llegada' : 'Entrega') +
         '<input type="file" accept="image/*" capture="environment" data-ft="' + t + '" hidden></label>' : '').join('') + '</div>';
     el.onchange = async (e) => {
+      if (e.target.id === 'dFCopia') { try { localStorage.setItem('tl_foto_copia', e.target.checked ? '1' : '0'); } catch (er) { /* sin almacenamiento */ } return; }
       const i = e.target.closest('[data-ft]'); if (!i || !i.files[0]) return;
-      const f = i.files[0]; i.value = '';
-      try { await rpc('taller_foto_subir', { p_reserva: id, p_tipo: i.dataset.ft, p_imagen: await App.comprimirFoto(f) }); toast('📷 Foto guardada'); pintarFotos(id); }
+      const f = i.files[0], t = i.dataset.ft; i.value = '';
+      try { await rpc('taller_foto_subir', { p_reserva: id, p_tipo: t, p_imagen: await App.comprimirFoto(f) }); copiaFoto(f, id, t === 'antes' ? 'llegada' : 'entrega'); toast('📷 Foto guardada' + (copiaOn() ? ' (copia en tu teléfono)' : '')); pintarFotos(id); }
       catch (err) { toast(err.message); }
     };
     el.onclick = async (e) => {

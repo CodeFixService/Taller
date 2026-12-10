@@ -259,11 +259,16 @@
     $('cCheck').classList.toggle('hidden', !ck.length);
     $('check').innerHTML = ck.map((k) => '<div class="ck ' + r.checklist[k] + '"><b>' + CK[k] + '</b> <span>' + CKV[r.checklist[k]] + '</span></div>').join('');
     // Fotos de llegada y entrega (se cargan aparte: no viajan en cada actualización)
-    $('cFotos').classList.toggle('hidden', !r.fotos_n);
-    if (r.fotos_n && !r.fotos_visibles) {
+    const rs = r.fotos_resumen, nR = rs ? (+rs.antes || 0) + (+rs.despues || 0) + (+rs.dano || 0) : 0;  // G202 #21: se borraron 7 días tras cerrar
+    $('cFotos').classList.toggle('hidden', !r.fotos_n && !nR);
+    if (!r.fotos_n && nR) {
+      fotosN = -1;
+      $('fotos').innerHTML = '<p class="muted" style="margin:0">🗂️ El taller tomó ' + nR + ' foto' + (nR > 1 ? 's' : '') + ' de tu bici (' + (+rs.antes || 0) + ' al llegar, ' + (+rs.despues || 0) + ' al entregar' +
+        (+rs.dano ? ', ' + rs.dano + ' de daños' : '') + '). Se borran 7 días después de cerrar la orden.</p>';
+    } else if (r.fotos_n && !r.fotos_visibles) {
       fotosN = -1;
       $('fotos').innerHTML = '<p class="muted" style="margin:0">El taller subió ' + r.fotos_n + ' foto' + (r.fotos_n > 1 ? 's' : '') + ' de tu bici. ' +
-        'Con ⭐ Premium las guardas siempre en tu historial.</p>' + (App.cuenta && App.cuenta.rol === 'cliente' ? '<div class="btns"><a class="btn gold" href="../cliente/#plan">Hazte Premium</a></div>' : '');
+        'Con ⭐ Premium las ves hasta 7 días después de cerrar la orden.</p>' + (App.cuenta && App.cuenta.rol === 'cliente' ? '<div class="btns"><a class="btn gold" href="../cliente/#plan">Hazte Premium</a></div>' : '');
     } else if (r.fotos_n && r.fotos_n !== fotosN) {
       fotosN = r.fotos_n;
       App.rpc('reserva_fotos', { p_token: token }).then((l) => {

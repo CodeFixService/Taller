@@ -673,6 +673,8 @@ alter table public.fotos_trabajo enable row level security;
 -- G91 📸 Foto del daño por ítem: tipo 'dano' (el ítem guarda su id en items[i].foto).
 alter table public.fotos_trabajo drop constraint if exists fotos_trabajo_tipo_check;
 alter table public.fotos_trabajo add constraint fotos_trabajo_tipo_check check (tipo in ('antes', 'despues', 'dano'));
+-- G202 #21 📸 7 días después de cerrar la orden las fotos se borran y queda solo este resumen: {"antes":n,"despues":n,"dano":n,"borradas":fecha}.
+alter table public.reservas add column if not exists fotos_resumen jsonb;
 -- G142 b 📋 Ingreso de la bici (núcleo CFX_INGRESO): ficha (marca, tipo, aro…), lo que trae, cómo llega, N° de serie, notas y firma.
 alter table public.reservas add column if not exists ingreso jsonb not null default '{}'::jsonb;
 -- G196 #14 🔑 Código de retiro: 5 dígitos que ve SOLO el cliente (su link /r/); el equipo lo comprueba al entregar (taller_retiro_verificar).
@@ -1194,6 +1196,7 @@ begin
     'calificada', exists (select 1 from public.calificaciones where reserva_id = r.id and autor = 'cliente'),
     -- Fotos antes/después: se ven durante el trabajo y una semana después; luego, solo el cliente Premium.
     'fotos_n', (select count(*) from public.fotos_trabajo f where f.reserva_id = r.id),
+    'fotos_resumen', r.fotos_resumen,  -- G202 #21
     'fotos_visibles', public.fotos_visibles(r),
     'taller', jsonb_build_object('id', c.id, 'nombre', c.nombre, 'slug', c.slug, 'telefono', c.telefono, 'logo', c.logo,
       'color', c.color, 'icono', c.icono, 'direccion', c.direccion, 'comuna', c.comuna),
@@ -1492,7 +1495,7 @@ language sql stable security definer set search_path = '' as $$
     select r.id, r.fecha, to_char(r.hora, 'HH24:MI') as hora, to_char(r.hora_fin, 'HH24:MI') as hora_fin, r.nombre, r.telefono,
       r.email, r.bici, r.nota, r.servicio_id, r.servicio_nombre, r.precio, r.estado, r.abono_monto, r.abono_estado, r.expira_at,
       r.origen, r.cliente_id, r.mecanico_id, r.items, r.total, r.diagnostico, r.notas_internas, r.proxima_mantencion,
-      r.token, r.motivo, r.reagendada, r.created_at, r.comprobante_at, r.saldo_hasta, r.entrega_estimada, r.checklist, r.presupuesto, r.lista_at, r.pasaporte_id, r.domicilio, r.plan_desc, r.ingreso,
+      r.token, r.motivo, r.reagendada, r.created_at, r.comprobante_at, r.saldo_hasta, r.entrega_estimada, r.checklist, r.presupuesto, r.lista_at, r.pasaporte_id, r.domicilio, r.plan_desc, r.ingreso, r.fotos_resumen,
       r.codigo_retiro <> '' as tiene_codigo, r.retiro_ok_at,  -- G196 #14 (el código NO viaja al equipo: solo se comprueba)
       (select p.nombre from public.perfiles p where p.id = r.mecanico_id) as mecanico,
       exists (select 1 from public.comprobantes k where k.reserva_id = r.id) as tiene_comprobante,
@@ -2153,8 +2156,19 @@ begin
     get diagnostics c = row_count;
   end if;
   if p_que in ('fotos', 'todo', 'auto') then
-    delete from public.fotos_trabajo where created_at < now() - make_interval(days => coalesce(public.cfg_int('dias_fotos'), 365));
+    -- G202 #21 📸 7 días después de cerrar la orden: resumen en la reserva y se borran las fotos.
+    update public.reservas r set fotos_resumen = jsonb_build_object(
+        'antes', (select count(*) from public.fotos_trabajo x where x.reserva_id = r.id and x.tipo = 'antes'),
+        'despues', (select count(*) from public.fotos_trabajo x where x.reserva_id = r.id and x.tipo = 'despues'),
+        'dano', (select count(*) from public.fotos_trabajo x where x.reserva_id = r.id and x.tipo = 'dano'),
+        'borradas', now())
+      where r.estado in ('completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio')
+        and coalesce(r.completada_at, r.updated_at) < now() - interval '7 days'
+        and exists (select 1 from public.fotos_trabajo x where x.reserva_id = r.id);
+    delete from public.fotos_trabajo f using public.reservas r where r.id = f.reserva_id
+      and r.estado in ('completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio') and coalesce(r.completada_at, r.updated_at) < now() - interval '7 days';
     get diagnostics f = row_count;
+    delete from public.fotos_trabajo where created_at < now() - make_interval(days => coalesce(public.cfg_int('dias_fotos'), 365));
   end if;
   if p_que in ('otros', 'todo', 'auto') then
     delete from public.auditoria where created_at < now() - interval '365 days';
@@ -2712,12 +2726,12 @@ begin
   -- G59: las fotos de llegada y entrega son GRATIS (antes eran Premium).
   if p_tipo not in ('antes', 'despues', 'dano') then raise exception 'Tipo no válido'; end if;
   if p_imagen !~ '^data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$' or length(p_imagen) > 160000 then raise exception 'Imagen no válida o muy pesada'; end if;
-  if p_tipo = 'dano' and (select count(*) from public.fotos_trabajo where reserva_id = r.id and tipo = 'dano') >= 12 then
-    raise exception 'Máximo 12 fotos de daño por orden. Borra una para subir otra.';
+  -- G202 #21: máximo 3 fotos por estado (llegada, entrega y daño). Las viejas con más se siguen viendo.
+  if r.estado in ('completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio') and coalesce(r.completada_at, r.updated_at) < now() - interval '7 days' then
+    raise exception 'Esta orden se cerró hace más de 7 días: ya no se suben fotos.';
   end if;
-  -- G142 b: al recibir (ingreso) hasta 4 fotos de llegada; entrega sigue en 2.
-  if p_tipo <> 'dano' and (select count(*) from public.fotos_trabajo where reserva_id = r.id and tipo = p_tipo) >= (2 + 2 * (p_tipo = 'antes')::int) then
-    raise exception 'Máximo % fotos de "%". Borra una para subir otra.', 2 + 2 * (p_tipo = 'antes')::int, (array['entrega', 'llegada'])[1 + (p_tipo = 'antes')::int];
+  if (select count(*) from public.fotos_trabajo where reserva_id = r.id and tipo = p_tipo) >= 3 then
+    raise exception 'Máximo 3 fotos de "%". Borra una para subir otra.', case p_tipo when 'antes' then 'llegada' when 'despues' then 'entrega' else 'daño' end;
   end if;
   insert into public.fotos_trabajo (reserva_id, tipo, imagen) values (r.id, p_tipo, p_imagen);
   return public.taller_fotos(r.id);
@@ -2852,8 +2866,19 @@ begin
     get diagnostics c = row_count;
   end if;
   if p_que in ('fotos', 'todo', 'auto') then
-    delete from public.fotos_trabajo where created_at < now() - make_interval(days => coalesce(public.cfg_int('dias_fotos'), 365));
+    -- G202 #21 📸 7 días después de cerrar la orden: resumen en la reserva y se borran las fotos.
+    update public.reservas r set fotos_resumen = jsonb_build_object(
+        'antes', (select count(*) from public.fotos_trabajo x where x.reserva_id = r.id and x.tipo = 'antes'),
+        'despues', (select count(*) from public.fotos_trabajo x where x.reserva_id = r.id and x.tipo = 'despues'),
+        'dano', (select count(*) from public.fotos_trabajo x where x.reserva_id = r.id and x.tipo = 'dano'),
+        'borradas', now())
+      where r.estado in ('completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio')
+        and coalesce(r.completada_at, r.updated_at) < now() - interval '7 days'
+        and exists (select 1 from public.fotos_trabajo x where x.reserva_id = r.id);
+    delete from public.fotos_trabajo f using public.reservas r where r.id = f.reserva_id
+      and r.estado in ('completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio') and coalesce(r.completada_at, r.updated_at) < now() - interval '7 days';
     get diagnostics f = row_count;
+    delete from public.fotos_trabajo where created_at < now() - make_interval(days => coalesce(public.cfg_int('dias_fotos'), 365));
   end if;
   if p_que in ('otros', 'todo', 'auto') then
     delete from public.auditoria where created_at < now() - interval '365 days';
@@ -2909,8 +2934,9 @@ begin
       'filas', (select count(*) from public.notificaciones where created_at < now() - interval '30 days') + (select count(*) from public.mensajes where created_at < now() - interval '30 days')),
     jsonb_build_object('clave', 'reservas', 'titulo', 'Reservas expiradas o rechazadas', 'detalle', 'Más de 60 días.',
       'filas', (select count(*) from public.reservas where estado in ('expirada', 'rechazada') and updated_at < now() - interval '60 days')),
-    jsonb_build_object('clave', 'fotos', 'titulo', 'Fotos de trabajos', 'detalle', 'Más de ' || coalesce(public.cfg_int('dias_fotos'), 365) || ' días.',
-      'filas', (select count(*) from public.fotos_trabajo where created_at < now() - make_interval(days => coalesce(public.cfg_int('dias_fotos'), 365)))),
+    jsonb_build_object('clave', 'fotos', 'titulo', 'Fotos de trabajos', 'detalle', 'De órdenes cerradas hace más de 7 días (queda un resumen) y fotos de más de ' || coalesce(public.cfg_int('dias_fotos'), 365) || ' días.',
+      'filas', (select count(*) from public.fotos_trabajo f join public.reservas r on r.id = f.reserva_id where f.created_at < now() - make_interval(days => coalesce(public.cfg_int('dias_fotos'), 365))
+        or (r.estado in ('completada', 'rechazada', 'expirada', 'cancelada', 'no_asistio') and coalesce(r.completada_at, r.updated_at) < now() - interval '7 days'))),
     jsonb_build_object('clave', 'otros', 'titulo', 'Registro e invitaciones', 'detalle', 'Registro de más de 1 año e invitaciones vencidas.',
       'filas', (select count(*) from public.auditoria where created_at < now() - interval '365 days') + (select count(*) from public.invitaciones where created_at < now() - interval '2 days')));
 end $$;
