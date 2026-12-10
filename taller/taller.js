@@ -1041,7 +1041,7 @@
       '<div class="card" id="pGoo"><h2>⭐ Reseñas en Google</h2><p class="sub" style="margin-top:0">Al cliente que te pone 4 o 5 ★ le pedimos su reseña en Google: más gente te encuentra en Maps.</p>' +
       (tiene('resenas') ? '<label for="pGLink">Link para dejar reseña</label><input id="pGLink" inputmode="url" maxlength="300" placeholder="https://g.page/r/…/review" value="' + esc(t.google_resenas || '') + '">' +
         '<p class="sub">Dónde está: Google Maps → tu taller → <b>Pedir reseñas</b> → Copiar link.</p><div class="btns"><button id="pGGuardar" type="button">💾 Guardar link</button></div><p class="err" id="pGErr"></p>'
-        : P.venta ? '<div class="btns"><button type="button" data-sin-atras data-ofrecer="resenas">🧩 Ver el módulo</button></div>' : '') + '</div>';
+        : '<div class="btns"><button type="button" data-sin-atras data-ofrecer="resenas">🧩 Ver el módulo</button></div>') + '</div>';  // G198 #12
     const prev = () => {
       App.pintarLogo($('pLogo'), { logo, icono });
       $('pLogo').style.backgroundColor = color;
@@ -2328,7 +2328,7 @@
     try { x = await rpc('taller_puntos', { p_tel: '' }); } catch (e) { body().innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
     if (x.bloqueado) {
       body().innerHTML = '<div class="card"><h2>🎟️ Puntos y premios <span class="pill pro">🧩 MÓDULO</span></h2><p class="muted">Cada $5.000 que gasta tu cliente suma 1 punto. Los canjea por premios que tú eliges: vuelve por su premio.</p>' +
-        (P.venta ? '<div class="btns"><button type="button" data-sin-atras data-ofrecer="puntos">🧩 Ver el módulo</button></div>' : '') + '</div>';
+        '<div class="btns"><button type="button" data-sin-atras data-ofrecer="puntos">🧩 Ver el módulo</button></div></div>';  // G198 #12: siempre (apagado → lo dice)
       return;
     }
     let L = (x.cfg.premios || []).map((p) => ({ t: p.t, pts: p.pts })), cada = x.cfg.cada;
