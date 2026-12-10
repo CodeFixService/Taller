@@ -229,7 +229,7 @@
     const campos = [['minutos_pago', 'Minutos para pagar el abono y subir el comprobante'], ['minutos_devolucion', 'Minutos para cancelar con devolución del abono'],
       ['horas_cancelacion', 'Horas mínimas para cancelar/reagendar con saldo a favor'], ['dias_saldo', 'Días que dura el saldo a favor'],
       ['dias_regalo_taller', 'Días de Premium de regalo al crear un taller (G95: ya no se usa; la prueba es con el botón 🎁)'], ['dias_aviso_vencimiento', 'Días antes del vencimiento para avisar'],
-      ['dias_comprobantes', 'Días que se guardan los comprobantes'], ['dias_referido', 'Días de Premium para el taller que invita (cuando el invitado paga su primer Premium; 0 = sin premio)'],
+      ['dias_comprobantes', 'Días que se guardan los comprobantes'],  // G198: dias_referido → Centro de Mando → Control → 🎁 Referidos
       ['horas_libera_premium', 'Horas antes de la cita en que una hora exclusiva Premium se abre a todos'], ['dias_fotos', 'Días que se guardan las fotos antes/después']];
     aBody().innerHTML = '<div class="card"><h2>⚖️ Reglas</h2>' +
       '<label for="rReg">Registro abierto de talleres (link y QR)</label><select id="rReg" data-c="registro_talleres"><option value="1"' + (String(c.registro_talleres) !== '0' ? ' selected' : '') +

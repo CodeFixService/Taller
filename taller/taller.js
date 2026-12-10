@@ -967,6 +967,8 @@
   const K2 = { plan: 'premium', cuenta: 'micuenta', chat: 'mensajes' };
   const ICO = { chat: '💬', compartir: '📣', perfil: '🏪', misredes: '📱', horario: '⏰', servicios: '🛠️', abono: '💳', promos: '🏷️', promoapp: '📣', estudio: '🎬', recurrentes: '🔁', plan: '⭐', equipo: '👥', stats: '📊', recordar: '🔔', modulos: '🧩', stock: '📦', ordenes: '🧾', caja: '💵', boleta: '🧾', usadas: '🏷️', tradein: '🔄', pasaporte: '🪪', domicilio: '🚐', garantias: '🛡️', planes: '🔁', puntos: '🎟️', cuenta: '👤' };
   let hojaMas = null;
+  // G198 🤝 Una sola invitación: "Invita y gana" del núcleo abre la del taller (📣 Compartir). Sin ser dueño: la común.
+  window.CFX_INVITAR = () => { if (!P.dueno) return false; abrirSec('compartir'); };
   function abrirSec(m) {
     if (m === 'chat') { $('chatBtn').click(); return; }
     const b = $('mSeg').querySelector('[data-m="' + m + '"]'); if (!b || b.classList.contains('hidden')) return;
