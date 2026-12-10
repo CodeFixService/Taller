@@ -1,6 +1,6 @@
 {
-  "version": "3.100",
-  "bd": "2.88",
+  "version": "3.101",
+  "bd": "2.89",
   "funcion": "2.4",
   "notas": "🎨 Los colores listos de la rueda de colores ahora se ven redondos (antes salían estirados)."
 }
