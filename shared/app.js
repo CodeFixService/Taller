@@ -170,7 +170,52 @@
     if (/Database error saving new user/i.test(m)) return 'No se pudo crear la cuenta: el registro está cerrado, se llegó al límite o hubo muchos registros seguidos. Intenta más tarde o escríbenos.';
     return m.replace(/^\w*Error:\s*/, '') || 'Error';
   }
+  // G199 📴 Sin internet (bandeja del núcleo CFX_COLA): con sesión, las escrituras 🟢/🟡 pasan por la cola → con red igual que antes
+  //   (cfx_op: nunca se duplica) · sin red quedan ⏳ en el teléfono y se suben solas (error con .cola = aviso, no falla).
+  //   Las lecturas clave guardan la última respuesta y sin red la muestran ("📴 datos de hace X"). Lo 🔴 (pagos, fotos, chat…) va directo.
+  const ESCRIBE = new Set(('cliente_bici_guardar link_guardar mi_perfil_guardar taller_caja_anular taller_caja_cobrar taller_calificar taller_checklist taller_domicilio_config ' +
+    'taller_garantia_borrar taller_garantia_guardar taller_garantia_resolver taller_guardar taller_ingreso_guardar taller_pasaporte_borrar taller_pasaporte_guardar ' +
+    'taller_plan_borrar taller_plan_guardar taller_plan_orden taller_presupuesto taller_proveedor_borrar taller_proveedor_guardar taller_puntos_cfg ' +
+    'taller_recordatorio_borrar taller_recordatorio_guardar taller_recordatorio_hecho taller_repuesto_borrar taller_repuesto_guardar taller_revisar ' +
+    'taller_socio_borrar taller_socio_guardar taller_usada_borrar taller_usada_guardar taller_fila_guardar taller_fila_borrar ' +
+    'taller_caja_vender taller_devuelto taller_en_camino taller_ingreso_nueva taller_orden_nueva taller_plan_usar taller_puntos_canjear taller_reserva_manual ' +
+    'taller_ruta_orden taller_stock_sumar').split(' '));
+  const LEE = new Set(('taller_panel taller_reservas taller_clientes taller_caja taller_stock taller_trabajo taller_estado taller_cliente_bicis taller_planes taller_garantias ' +
+    'taller_recordatorios taller_proveedores taller_usadas taller_pasaportes cliente_inicio cliente_bicis cliente_puntos').split(' '));
+  const ETIQUETA = { taller_caja_vender: 'Venta en caja', taller_caja_cobrar: 'Cobro en caja', taller_caja_anular: 'Anular en caja', taller_orden_nueva: 'Orden nueva',
+    taller_ingreso_nueva: 'Ingreso nuevo', taller_reserva_manual: 'Reserva', taller_stock_sumar: 'Stock', taller_fila_guardar: 'Catálogo / agenda', taller_fila_borrar: 'Borrar (catálogo / agenda)' };
+  const COLA = () => (colaUid && global.CFX_COLA) || null;
+  let colaUid = null, avisoViejo = 0;
+  function usarCola(c) {
+    const C = global.CFX_COLA; if (!C || !c || !c.id || colaUid === c.id) return;
+    colaUid = c.id; C.usar(sb, { app: 'taller', uid: c.id });
+    let antes = 0;
+    C.al((u) => {
+      const n = (u.ops || []).filter((o) => o.app === 'taller' && o.uid === colaUid && o.estado === 'pendiente').length;
+      if (n < antes && navigator.onLine) { toast('✓ Se subió lo anotado sin internet'); global.dispatchEvent(new CustomEvent('bt-cola-subio')); }
+      antes = n;
+    });
+  }
+  function colaError(m) { const e = new Error(m); e.cola = true; return e; }
+  async function leerGuardado(clave, fn) {
+    const C = COLA(); if (!C) return q(fn());
+    let r; try { r = await C.leer('bt:' + colaUid + ':' + clave, fn); } catch (e) { throw new Error(friendly(e)); }
+    if (r.viejo) {
+      if (r.datos == null) throw new Error('Sin conexión. Revisa tu internet.');
+      if (Date.now() - avisoViejo > 60000) { avisoViejo = Date.now(); toast('📴 Sin conexión · datos de ' + (r.hace || 'antes')); }
+    }
+    return r.datos;
+  }
   async function rpc(name, args) {
+    const C = COLA();
+    if (C && ESCRIBE.has(name)) {
+      const r = await C.poner(name, args || {}, { etiqueta: ETIQUETA[name] || name.replace(/^taller_/, '').replace(/_/g, ' ') });
+      if (r.estado === 'hecho') return r.resultado;
+      if (r.estado === 'pendiente') throw colaError('Guardado sin internet ⏳ Se subirá solo.');
+      await C.descartar(r.op_id, true);  // con red y rechazado: igual que antes (el error de siempre, no queda en la bandeja)
+      throw new Error(friendly(r.error || { message: r.motivo }));
+    }
+    if (C && LEE.has(name)) return leerGuardado(name + ':' + JSON.stringify(args || {}), () => sb.rpc(name, args || {}));
     const { data, error } = await sb.rpc(name, args || {});
     if (error) throw new Error(friendly(error));
     return data;
@@ -218,6 +263,7 @@
     if (c.suspendido) { document.body.innerHTML = '<main><div class="card"><h2>Cuenta suspendida</h2><p class="muted">Contacta al administrador.</p><button onclick="App.salir()">Salir</button></div></main>'; return new Promise(() => {}); }
     if (roles && !roles.includes(c.rol)) { location.replace(ROOT + destino(c)); return new Promise(() => {}); }
     if (c.taller && c.taller.color) tema(c.taller.color);
+    usarCola(c);  // G199 📴 bandeja sin internet de esta cuenta
     // Núcleo (ayuda.js): cabecera común [campana][FREE/PRO][foto], menú de la cuenta, ayuda y sensación Premium.
     const adm = c.rol === 'admin' || c.rol === 'socio';
     window.CFX_AYUDA_PEND = Object.assign(window.CFX_AYUDA_PEND || {}, { rpc, app: 'taller', admin: adm, equipo_redes: ['taller', 'equipo'].includes(c.rol), socio: c.rol === 'socio', premium: !!c.premium, id: c.id, hasta: c.premium_hasta || (c.taller && c.taller.premium_hasta),
@@ -712,7 +758,7 @@
 
   global.App = {
     sb, ROOT, $, esc, plata, numero, iso, fechaDe, sumarDias, hoy, fCorta, fLarga, fHora, hace, rastros, mapas, constancia, DIAS, telNorm, wa, estrellas, nota,
-    toast, modal, confirmar, tema, selectorModo, colorApp, COLORES, pintarLogo, friendly, rpc, q, cargarPublica, txt, refrescar, requerir, entrar, salir, crearCuenta,
+    toast, modal, confirmar, tema, selectorModo, colorApp, COLORES, pintarLogo, friendly, rpc, q, leerGuardado, cargarPublica, txt, refrescar, requerir, entrar, salir, crearCuenta,
     clave, mensajeAcceso, comprimirComprobante, comprimirLogo, comprimirFoto, descargar, verImagen, compartir, verQR, afiche, campana, irA, activarPush, ofrecerPush,
     pushSoportado, registrarSW, pedirInstalar, pie, pestanas, destino, revisarVersion, actualizar, mayor, chatBoton, abrirChat, borrarCuenta, horarioTxt,
     get cuenta() { return cuenta; },

@@ -68,10 +68,15 @@
   document.addEventListener('click', (e) => { const o = e.target.closest('[data-ofrecer]'); if (o) { e.preventDefault(); ofrecer(o.dataset.ofrecer); } });
   async function cargarCatalogo() {
     [servicios, promos] = await Promise.all([
-      q(sb.from('servicios').select('*').eq('taller_id', T).order('orden').order('nombre')),
-      q(sb.from('promos').select('*').eq('taller_id', T).order('created_at', { ascending: false }))
+      App.leerGuardado('servicios', () => sb.from('servicios').select('*').eq('taller_id', T).order('orden').order('nombre')),
+      App.leerGuardado('promos', () => sb.from('promos').select('*').eq('taller_id', T).order('created_at', { ascending: false }))
     ]);
   }
+  // G199 📴 servicios, promos y bloqueos por RPC (bandeja sin internet; el id lo pone el teléfono → nunca se duplica).
+  const nuevoId = () => (crypto.randomUUID ? crypto.randomUUID() : '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) => (c ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (c / 4)))).toString(16)));
+  const fila = (t, id, p) => rpc('taller_fila_guardar', { p_tabla: t, p_id: id || nuevoId(), p });
+  const sinFila = (t, id) => rpc('taller_fila_borrar', { p_tabla: t, p_id: id });
+  async function filas(t, lista) { let pend = null; for (const x of lista) { try { await fila(t, null, x); } catch (e) { if (!e.cola) throw e; pend = e; } } if (pend) throw pend; }
   const linkReservas = () => App.ROOT + 't/?s=' + P.taller.slug;
   const reservas = (desde, hasta, estados) => rpc('taller_reservas', { p_desde: desde, p_hasta: hasta, p_estados: estados || null });
 
@@ -455,7 +460,7 @@
     if (!agFecha) { agFecha = P.hoy; $('agFecha').value = agFecha; }
     const desde = App.sumarDias(agFecha, -2), hasta = App.sumarDias(agFecha, 12);
     try {
-      [agRes, agBloq] = await Promise.all([reservas(desde, hasta, null), q(sb.from('bloqueos').select('*').eq('taller_id', T).gte('fecha', desde).lte('fecha', hasta))]);
+      [agRes, agBloq] = await Promise.all([reservas(desde, hasta, null), App.leerGuardado('bloqueos:' + desde + ':' + hasta, () => sb.from('bloqueos').select('*').eq('taller_id', T).gte('fecha', desde).lte('fecha', hasta))]);
     } catch (e) { $('agSlots').innerHTML = '<p class="err">' + esc(e.message) + '</p>'; return; }
     let html = '';
     for (let i = 0; i <= 14; i++) {
@@ -507,7 +512,7 @@
   $('agSlots').onclick = async (e) => {
     const n = e.target.closest('[data-nueva]'); if (n) { reservaManual(agFecha, n.dataset.nueva); return; }
     const u = e.target.closest('[data-desbloq]');
-    if (u) { try { await q(sb.from('bloqueos').delete().eq('id', u.dataset.desbloq)); toast('Desbloqueado'); cargarAgenda(); } catch (err) { toast(err.message); } return; }
+    if (u) { try { await sinFila('bloqueos', u.dataset.desbloq); toast('Desbloqueado'); cargarAgenda(); } catch (err) { toast(err.message); } return; }
     const c = e.target.closest('[data-r]'); if (c) abrirDetalle(c.dataset.r);
   };
   $('agNueva').onclick = () => reservaManual(agFecha || P.hoy, '');
@@ -522,10 +527,10 @@
     d.querySelector('#bqOk').onclick = async () => {
       const todo = d.querySelector('#bqTodo').checked;
       try {
-        await q(sb.from('bloqueos').insert({ taller_id: T, fecha: d.querySelector('#bqF').value, desde: todo ? null : d.querySelector('#bqD').value,
-          hasta: todo ? null : d.querySelector('#bqH').value, motivo: d.querySelector('#bqM').value.trim() }));
+        await fila('bloqueos', null, { taller_id: T, fecha: d.querySelector('#bqF').value, desde: todo ? null : d.querySelector('#bqD').value,
+          hasta: todo ? null : d.querySelector('#bqH').value, motivo: d.querySelector('#bqM').value.trim() });
         d.close(); toast('⛔ Bloqueado'); agFecha = d.querySelector('#bqF').value; $('agFecha').value = agFecha; cargarAgenda();
-      } catch (err) { d.querySelector('#bqErr').textContent = err.message; }
+      } catch (err) { if (err.cola) { d.close(); toast(err.message); return; } d.querySelector('#bqErr').textContent = err.message; }
     };
   };
 
@@ -1117,15 +1122,15 @@
       if (d2 < d1) { toast('"Hasta" debe ser después de "Desde"'); return; }
       const L = []; for (let d = d1; d <= d2 && L.length < 62; d = App.sumarDias(d, 1)) L.push(d);
       try {
-        const ya = await q(sb.from('bloqueos').select('fecha').eq('taller_id', T).is('desde', null).gte('fecha', d1).lte('fecha', d2));
+        let ya = []; try { ya = await q(sb.from('bloqueos').select('fecha').eq('taller_id', T).is('desde', null).gte('fecha', d1).lte('fecha', d2)); } catch (e) { if (navigator.onLine) throw e; }  // G199: sin red se anotan igual
         const nuevos = L.filter((d) => !(ya || []).some((b) => b.fecha === d)).map((d) => ({ taller_id: T, fecha: d, desde: null, hasta: null, motivo: $('hCm').value.trim().slice(0, 80) }));
-        if (nuevos.length) await q(sb.from('bloqueos').insert(nuevos));
+        if (nuevos.length) await filas('bloqueos', nuevos);
         toast('⛔ ' + L.length + ' día' + (L.length > 1 ? 's' : '') + ' cerrado' + (L.length > 1 ? 's' : '')); $('hCd1').value = $('hCd2').value = $('hCm').value = ''; pintarCerrados();
       } catch (e) { toast(e.message); }
     };
     $('hCerr').onclick = async (e) => {
       const x = e.target.closest('[data-abrir]'); if (!x) return;
-      try { await q(sb.from('bloqueos').delete().eq('id', x.dataset.abrir)); toast('✅ Día abierto otra vez'); pintarCerrados(); } catch (err) { toast(err.message); }
+      try { await sinFila('bloqueos', x.dataset.abrir); toast('✅ Día abierto otra vez'); pintarCerrados(); } catch (err) { toast(err.message); }
     };
     $('hGuardar').onclick = async () => {
       $('hErr').textContent = '';
@@ -1191,8 +1196,8 @@
             ['precio', 'descripcion', 'activo', 'adicional'].forEach((k) => { if (f[k] != null) row[k] = f[k]; });
             if (f.duracion_min != null) row.duracion_min = Math.min(Math.max(f.duracion_min, 10), 480);
             try {
-              if (s) { await q(sb.from('servicios').update(row).eq('id', s.id)); actualizados++; }
-              else { await q(sb.from('servicios').insert(Object.assign({ taller_id: T, nombre: String(f.nombre).slice(0, 80) }, row))); creados++; }
+              if (s) { await fila('servicios', s.id, row); actualizados++; }
+              else { await fila('servicios', null, Object.assign({ taller_id: T, nombre: String(f.nombre).slice(0, 80) }, row)); creados++; }
             } catch (e) { errores.push({ fila: f._fila, msg: e.message }); }
           }
           await cargarCatalogo(); await cargarPanel();
@@ -1218,11 +1223,11 @@
       const row = { taller_id: T, nombre: d.querySelector('#eN').value.trim(), precio: Math.max(App.numero(d.querySelector('#eP').value), 0),
         duracion_min: Math.min(Math.max(App.numero(d.querySelector('#eD').value) || 60, 10), 480), descripcion: d.querySelector('#eDs').value.trim(), activo: d.querySelector('#eA').checked, adicional: d.querySelector('#eX2').checked };
       if (!row.nombre) { d.querySelector('#eErr').textContent = 'Escribe el nombre'; return; }
-      try { if (s) await q(sb.from('servicios').update(row).eq('id', s.id)); else await q(sb.from('servicios').insert(row)); d.close(); await cargarCatalogo(); await cargarPanel(); verServicios(); toast('🛠️ Guardado'); }
-      catch (e) { d.querySelector('#eErr').textContent = e.message; }
+      try { await fila('servicios', s && s.id, row); d.close(); await cargarCatalogo(); await cargarPanel(); verServicios(); toast('🛠️ Guardado'); }
+      catch (e) { if (e.cola) { d.close(); toast(e.message); return; } d.querySelector('#eErr').textContent = e.message; }
     };
     const x = d.querySelector('#eX');
-    if (x) x.onclick = async () => { if (!await confirmar('¿Eliminar "' + s.nombre + '"?')) return; try { await q(sb.from('servicios').delete().eq('id', s.id)); d.close(); await cargarCatalogo(); verServicios(); } catch (e) { toast(e.message); } };
+    if (x) x.onclick = async () => { if (!await confirmar('¿Eliminar "' + s.nombre + '"?')) return; try { await sinFila('servicios', s.id); d.close(); await cargarCatalogo(); verServicios(); } catch (e) { toast(e.message); } };
   }
 
   // ---- Abono: 2 links de pago, uno activo
@@ -1277,11 +1282,11 @@
       const row = { taller_id: T, titulo: val('#oT'), texto: val('#oX'), precio: val('#oP') ? App.numero(val('#oP')) : null, precio_antes: val('#oA') ? App.numero(val('#oA')) : null,
         hasta: val('#oH') || null, activa: d.querySelector('#oOn').checked };
       if (!row.titulo) { d.querySelector('#oErr').textContent = 'Escribe el título'; return; }
-      try { if (p) await q(sb.from('promos').update(row).eq('id', p.id)); else await q(sb.from('promos').insert(row)); d.close(); await cargarCatalogo(); verPromos(); toast('🏷️ Guardada'); }
-      catch (e) { d.querySelector('#oErr').textContent = e.message; }
+      try { await fila('promos', p && p.id, row); d.close(); await cargarCatalogo(); verPromos(); toast('🏷️ Guardada'); }
+      catch (e) { if (e.cola) { d.close(); toast(e.message); return; } d.querySelector('#oErr').textContent = e.message; }
     };
     if (p) {
-      d.querySelector('#oDel').onclick = async () => { if (!await confirmar('¿Eliminar la promoción?')) return; try { await q(sb.from('promos').delete().eq('id', p.id)); d.close(); await cargarCatalogo(); verPromos(); } catch (e) { toast(e.message); } };
+      d.querySelector('#oDel').onclick = async () => { if (!await confirmar('¿Eliminar la promoción?')) return; try { await sinFila('promos', p.id); d.close(); await cargarCatalogo(); verPromos(); } catch (e) { toast(e.message); } };
       d.querySelector('#oSh').onclick = () => compartir(linkReservas(), '🏷️ ' + p.titulo + (p.precio != null ? ' — ' + plata(p.precio) : '') + (p.texto ? '\n' + p.texto : '') + '\n📅 Reserva aquí');
     }
   }

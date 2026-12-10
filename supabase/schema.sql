@@ -12910,3 +12910,32 @@ begin
   return coalesce(public.cfg_int('dias_referido'), 30);
 end $$;
 revoke all on function public.cfx_ref_dias_app(int) from public, anon, authenticated;
+
+-- G199 📴 Sin internet: servicios, promociones y bloqueos se guardan por RPC (antes .from() directo) para que la bandeja
+--   del núcleo (CFX_COLA) los envíe por cfx_op y nunca se dupliquen. Security invoker: mismas políticas (RLS) y límites del plan.
+--   p_id lo genera el teléfono: si la fila existe se actualiza; si no, se crea con ese id. p = solo las columnas que cambian.
+create or replace function public.taller_fila_guardar(p_tabla text, p_id uuid, p jsonb)
+returns uuid language plpgsql security invoker set search_path = '' as $$
+declare cols text; n int;
+begin
+  if p_tabla is null or p_tabla not in ('servicios', 'promos', 'bloqueos') then raise exception 'Tabla no permitida'; end if;
+  if p_id is null then raise exception 'Falta el id'; end if;
+  select string_agg(quote_ident(c.column_name), ',' order by c.ordinal_position) into cols
+    from information_schema.columns c
+   where c.table_schema = 'public' and c.table_name = p_tabla and coalesce(p, '{}'::jsonb) ? c.column_name and c.column_name not in ('id', 'created_at');
+  if cols is null then return p_id; end if;
+  execute format('update public.%I set (%s) = (select %s from jsonb_populate_record(null::public.%I, $1)) where id = $2', p_tabla, cols, cols, p_tabla) using p, p_id;
+  get diagnostics n = row_count;
+  if n = 0 then
+    execute format('insert into public.%I (id, %s) select $2, %s from jsonb_populate_record(null::public.%I, $1) on conflict (id) do nothing', p_tabla, cols, cols, p_tabla) using p, p_id;
+  end if;
+  return p_id;
+end $$;
+create or replace function public.taller_fila_borrar(p_tabla text, p_id uuid)
+returns void language plpgsql security invoker set search_path = '' as $$
+begin
+  if p_tabla is null or p_tabla not in ('servicios', 'promos', 'bloqueos') then raise exception 'Tabla no permitida'; end if;
+  execute format('delete from public.%I where id = $1', p_tabla) using p_id;
+end $$;
+revoke all on function public.taller_fila_guardar(text, uuid, jsonb), public.taller_fila_borrar(text, uuid) from public, anon;
+grant execute on function public.taller_fila_guardar(text, uuid, jsonb), public.taller_fila_borrar(text, uuid) to authenticated;
