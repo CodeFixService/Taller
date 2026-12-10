@@ -1533,7 +1533,8 @@
       body().querySelector('#rLista').innerHTML = l.length ? l.map((x) => {
         const bajo = x.minimo > 0 && x.stock <= x.minimo, pv = s.proveedores.find((p) => p.id === x.proveedor_id);
         return '<li data-rp' + fxA({ stock: x.stock === 0 ? 'sin' : bajo ? 'pedir' : 'ok', tienda: x.tienda ? 'si' : 'no', prov: x.proveedor_id || 'ninguno', nombre: x.nombre, precio: x.precio || 0, cuanto: x.stock }) +
-          '><div class="grow"><b>' + esc(x.nombre) + '</b> <span class="pill ' + (x.stock === 0 ? 'bad' : bajo ? 'warn' : 'ok') + '">' + x.stock + '</span>' + (x.tienda ? ' <span class="pill info" title="En tu tienda">🛒</span>' : '') +
+          // G198 CM #5: el stock va SIEMPRE en su columna (a la izquierda, centrado y del mismo tamaño), no pegado al nombre: todas las filas iguales.
+          '><span class="pill tl-stock ' + (x.stock === 0 ? 'bad' : bajo ? 'warn' : 'ok') + '" title="Stock">' + x.stock + '</span><div class="grow"><b>' + esc(x.nombre) + '</b>' + (x.tienda ? ' <span class="pill info" title="En tu tienda">🛒</span>' : '') +
           '<div class="sub">' + (P.dueno ? plata(x.precio) + ' · ' : '') + (x.minimo ? 'mínimo ' + x.minimo : 'sin mínimo') + (pv ? ' · 🚚 ' + esc(pv.nombre) : '') + '</div></div>' +
           '<button class="small ghost" data-mas="' + x.id + '" data-n="-1" aria-label="Restar uno">➖</button><button class="small ghost" data-mas="' + x.id + '" data-n="1" aria-label="Sumar uno">➕</button>' +
           (P.dueno ? '<button class="small ghost" data-ed="' + x.id + '" aria-label="Editar">✏️</button>' : '') + '</li>';
