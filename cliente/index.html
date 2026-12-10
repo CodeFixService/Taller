@@ -130,7 +130,7 @@
     $('cEmail').textContent = yo.email; $('cNota').innerHTML = App.nota(D.mi_nota);
     if (window.CFX_MENU && !$('cPerfil').dataset.pf) { $('cPerfil').dataset.pf = '1'; window.CFX_MENU.montar($('cPerfil'), [
       { k: 'calif', ico: '⭐', t: 'Mi calificación como cliente', d: 'Puntualidad y trato', grupo: 'Tu cuenta', nodo: $('cCalif') },
-      { k: 'premium', ico: '💎', t: D.premium ? 'Mi Premium' : 'Hazte Premium', dato: D.premium ? 'Premium' : 'Free', grupo: 'Tu cuenta', accion: () => ver('plan') },
+      { k: 'premium', ico: '💎', t: D.premium ? 'Mi Premium' : 'Hazte Premium', dato: D.premium ? 'Premium' : 'Free', grupo: 'Tu cuenta', accion: () => { ver('plan'); scrollTo(0, 0); } },
       { k: 'puntos', ico: '🎟️', t: 'Mis puntos y premios', d: 'Lo que llevas en tu taller', grupo: 'Tu cuenta', nodo: $('cPuntos'), abrir: () => { pintarPuntos(); } },
       { k: 'tienes', ico: '🚀', t: '¿Tienes un taller?', d: 'Súmalo gratis', grupo: 'Tu cuenta', ir: '../n/#taller' }], { perfil: { alGuardar: () => { Object.assign(yo, App.cuenta); return cargar(); } } }); }
   }
@@ -139,7 +139,8 @@
   async function verPlan() {
     const planes = pub.planes || {};
     let cx = null;
-    try { cx = await rpc('cfx_pago_estado'); } catch (e) { /* nada */ }
+    if (!$('planBody').innerHTML) $('planBody').innerHTML = '<div class="card"><p class="muted" style="margin:0">Cargando planes…</p></div>';  // G202 #22: nunca en blanco mientras carga
+    try { cx = await Promise.race([rpc('cfx_pago_estado'), new Promise((r) => setTimeout(() => r(null), 12000))]); } catch (e) { /* nada: igual se muestran los planes */ }
     const pr = (cx && cx.config && cx.config.cliente) || {}, u = cx && cx.ultimo;
     $('planBody').innerHTML = (D.premium ? '<div class="card plan premium"><h2>⭐ Eres Premium</h2><p class="muted" style="margin:0">Hasta el ' + new Date(D.premium_hasta).toLocaleDateString('es-CL') + '. ¡Gracias!</p></div>' : '') +
       ['cliente_free', 'cliente_premium'].map((c) => planes[c] ? '<div class="card plan' + (c === 'cliente_premium' ? ' premium' : '') + '"><h2>' + (c === 'cliente_premium' ? '⭐ ' : '') + esc(planes[c].nombre) +

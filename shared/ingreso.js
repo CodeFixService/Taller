@@ -14,7 +14,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const vibrar = (ms) => { if (navigator.vibrate) try { navigator.vibrate(ms || 10); } catch (x) { /* sin vibración */ } };
   const aviso = (t) => window.CFX_DIALOGO ? window.CFX_DIALOGO.avisar(t) : (window.CFX_AVISO ? window.CFX_AVISO(t) : console.warn(t));
-  const ESTADOS = { '': ['⬜', 'Sin revisar'], ok: ['✅', 'Bien'], rev: ['🔧', 'Revisar'], mal: ['⚠️', 'Dañado'] };
+  const ESTADOS = { '': ['⬜', 'Sin revisar', 'casilla', 'en'], ok: ['✅', 'Bien', 'ok', 'verde en'], rev: ['🔧', 'Revisar', 'herramienta', 'en'], mal: ['⚠️', 'Dañado', 'alerta', 'ambar en'] };  // [2..3] = ícono SVG (G202 #20: nada de emoji en pantalla)
   const CICLO = ['', 'ok', 'rev', 'mal'];
   const css = document.createElement('style');
   css.textContent =
@@ -115,8 +115,8 @@
       (o.serie ? '<div><h3>' + IC('🔢 ', 'numeros') + 'N° de serie</h3><div class="cfxi-row"><input data-serie maxlength="60" autocapitalize="characters" placeholder="Bajo el pedalier" value="' + esc(D.serie) + '">' +
         (puedeEscanear() ? '<button type="button" class="cfxi-b" data-scan>' + IC('📷 ', 'camara') + 'Escanear</button>' : '') +
         '<label class="cfxi-b">' + IC('📸 ', 'camara') + 'Leer con foto<input type="file" accept="image/*" capture="environment" hidden data-ocr></label></div><p class="cfxi-sub" data-ocr-txt></p></div>' : '') +
-      (acc.length && CJ ? '<div><h3>🎒 Trae</h3><div data-acc-cj></div></div>' : '') +
-      (acc.length && !CJ ? '<div><h3>🎒 Trae</h3><p class="cfxi-sub">Marca lo que deja con la bici.</p><div class="cfxi-ch" data-acc>' + acc.map((a) => '<button type="button" aria-pressed="' + (D.accesorios.includes(a)) + '" data-a="' + esc(a) + '">' + esc(a) + '</button>').join('') +
+      (acc.length && CJ ? '<div><h3>' + IC('🎒 ', 'bolsa') + 'Trae</h3><div data-acc-cj></div></div>' : '') +
+      (acc.length && !CJ ? '<div><h3>' + IC('🎒 ', 'bolsa') + 'Trae</h3><p class="cfxi-sub">Marca lo que deja con la bici.</p><div class="cfxi-ch" data-acc>' + acc.map((a) => '<button type="button" aria-pressed="' + (D.accesorios.includes(a)) + '" data-a="' + esc(a) + '">' + esc(a) + '</button>').join('') +
         '<button type="button" data-otro-acc>＋ Otro</button></div></div>' : '') +
       ((o.zonas || []).length ? '<div><h3>' + IC('🔍 ', 'lupa') + 'Cómo llega</h3><div data-zonas><p class="cfxi-sub">Toca cada parte: ' + IC('⬜', 'casilla', 'en') + ' → ' + IC('✅', 'ok', 'verde en') + ' bien → ' + IC('🔧', 'herramienta', 'en') + ' revisar → ' + IC('⚠️', 'alerta', 'ambar en') + ' dañado.</p><div class="cfxi-z">' +
         o.zonas.map((z) => '<button type="button" data-z="' + esc(z) + '"></button>').join('') + '</div></div></div>' : '') +
@@ -130,7 +130,7 @@
     // 📚 autocompletar
     ficha.forEach((c, i) => { const inp = q('#cfxiF' + i); if (c.lista && window.CFX_CATALOGO) window.CFX_CATALOGO.campo(inp, c.lista, { rpc: o.rpc }); inp.addEventListener('change', () => { D.ficha[c.k] = inp.value.trim(); }); inp.addEventListener('input', () => { D.ficha[c.k] = inp.value.trim(); }); });
     // 🔍 zonas
-    const pintaZ = (b) => { const s = ESTADOS[D.estado[b.dataset.z] || ''] || ESTADOS['']; b.innerHTML = '<span>' + s[0] + '</span><span>' + esc(b.dataset.z) + '<small>' + s[1] + '</small></span>'; b.setAttribute('aria-label', b.dataset.z + ': ' + s[1]); };
+    const pintaZ = (b) => { const s = ESTADOS[D.estado[b.dataset.z] || ''] || ESTADOS['']; b.innerHTML = '<span>' + IC(s[0], s[2], s[3]) + '</span><span>' + esc(b.dataset.z) + '<small>' + s[1] + '</small></span>'; b.setAttribute('aria-label', b.dataset.z + ': ' + s[1]); };
     el.querySelectorAll('[data-z]').forEach(pintaZ);
     // G186 🗄️ listas en cajón (núcleo CFX_CAJON): "Trae" = casillas (varios) · "Cómo llega" = las partes dentro de un cajón con resumen.
     let cjA = null, cjZ = null;
