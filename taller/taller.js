@@ -2151,27 +2151,17 @@
     const qb = q1('#doQ'); if (qb) qb.onclick = async () => { if (await confirmar('¿Ya no es a domicilio? Se quita la dirección y el recargo de la visita.')) guardar(null, '🏪 Ahora es en el taller'); };
     const wb = q1('#doW'); if (wb) wb.onclick = () => { window.open(waCamino(Object.assign({}, r, x)), '_blank', 'noopener'); d.close(); enCamino(r, alGuardar); };
   }
+  // G198 ⭐ Mi plan universal (núcleo premium.js → CFX_PLAN): tu plan + uso · Gratis y Premium · 🧩 Módulos abajo. Igual en las 6 apps.
   async function verPlan() {
-    const planes = pub.planes || {};
-    const t = P.taller, prem = P.premium;
-    let cx = null;
-    try { cx = await rpc('cfx_pago_estado'); } catch (e) { /* nada */ }
-    const pr = (cx && cx.config && cx.config.negocio) || {}, u = cx && cx.ultimo;
-    const uso = P.uso, lim = P.plan.limites;
-    const barra = (n, m) => '<div class="barra"><i style="width:' + Math.min(100, Math.round(100 * n / Math.max(m, 1))) + '%"></i></div>';
-    body().innerHTML = '<div class="card plan' + (prem ? ' premium' : '') + '"><h2>' + (prem ? '⭐ Premium activo' : 'Plan gratis') + '</h2>' +
-      (prem ? '<p class="muted" style="margin:0">Hasta el ' + new Date(t.premium_hasta).toLocaleDateString('es-CL') + '.</p>' : '') +
-      '<h3>Tu uso</h3><div class="sub">Reservas online este mes: ' + uso.reservas_mes + ' de ' + lim.reservas_mes + barra(uso.reservas_mes, lim.reservas_mes) + '</div>' +
-      '<div class="sub" style="margin-top:6px">Servicios: ' + uso.servicios + ' de ' + lim.servicios + barra(uso.servicios, lim.servicios) + '</div>' +
-      '<div class="sub" style="margin-top:6px">Equipo: ' + uso.equipo + ' de ' + lim.equipo + ' · Promociones activas: ' + uso.promos + ' de ' + lim.promos + ' · Clientes con cuenta: ' + uso.clientes_cuenta + ' de ' + lim.clientes_cuenta + '</div></div>' +
-      ['taller_free', 'taller_premium'].map((c) => planes[c] ? '<div class="card plan' + (c === 'taller_premium' ? ' premium' : '') + '"><h2>' + (c === 'taller_premium' ? '⭐ ' : '') + esc(planes[c].nombre) +
-        (c === 'taller_premium' && pr.mensual ? '<span class="sub" style="font-weight:600">' + [plata(pr.mensual) + '/mes', pr.anual && plata(pr.anual) + '/año'].filter(Boolean).join(' · ') + '</span>' : '') + '</h2>' +
-        '<p class="muted" style="margin:0">' + esc(planes[c].descripcion) + '</p><ul>' + planes[c].beneficios.map((b) => '<li>' + esc(b) + '</li>').join('') + '</ul></div>' : '').join('') +
-      '<div class="card"><h2>' + (prem ? '🔁 Renovar Premium' : '⭐ Activar Premium') + '</h2>' +
-      (u && u.estado === 'pendiente' ? '<div class="aviso"><div class="grow">🧾 Tu comprobante de ' + plata(u.monto) + ' está en revisión. Te avisamos apenas se apruebe.</div></div>'
-        : (u && u.estado === 'rechazado' ? '<div class="aviso bad"><div class="grow">Tu último comprobante fue rechazado' + (u.motivo ? ': ' + esc(u.motivo) : '') + '.</div></div>' : '') +
-          (P.dueno ? '<button class="block gold" id="plPagar">💳 Pagar con link o transferencia</button>' : '<p class="sub">Pídele al dueño del taller que active Premium.</p>')) + '</div>';
-    if ($('plPagar')) $('plPagar').onclick = () => CFX_PAGOS.abrir({ rpc, alPagar: verPlan });
+    const planes = pub.planes || {}, t = P.taller, uso = P.uso, lim = P.plan.limites;
+    const fp = planes.taller_free || {}, pp = planes.taller_premium || {};
+    CFX_PLAN.pintar(body(), { rpc, plan: P.premium ? 'premium' : 'free', hasta: P.premium ? t.premium_hasta : null, nombre: 'Premium', dueno: P.dueno,
+      noDueno: 'Pídele al dueño del taller que active Premium.', alPagar: verPlan,
+      uso: [{ t: 'Reservas online este mes', n: uso.reservas_mes, de: lim.reservas_mes }, { t: 'Servicios', n: uso.servicios, de: lim.servicios },
+        { t: 'Equipo', n: uso.equipo, de: lim.equipo }, { t: 'Promociones activas', n: uso.promos, de: lim.promos }, { t: 'Clientes con cuenta', n: uso.clientes_cuenta, de: lim.clientes_cuenta }],
+      free: { nombre: fp.nombre || 'Gratis', descripcion: fp.descripcion, beneficios: fp.beneficios },
+      premium: { nombre: pp.nombre || 'Premium', descripcion: pp.descripcion, beneficios: pp.beneficios },
+      modulos: P.dueno && { alCambiar: recargar } });
   }
 
   // ---- Equipo
