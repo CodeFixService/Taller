@@ -149,7 +149,7 @@
       '<div class="card"><h2>' + (D.premium ? '🔁 Renovar' : '⭐ Hazte Premium') + '</h2>' +
       (u && u.estado === 'pendiente' ? '<div class="aviso"><div class="grow">🧾 Tu comprobante está en revisión. Te avisamos apenas se apruebe.</div></div>'
         : (u && u.estado === 'rechazado' ? '<div class="aviso bad"><div class="grow">Tu último comprobante fue rechazado' + (u.motivo ? ': ' + esc(u.motivo) : '') + '.</div></div>' : '') +
-          '<button class="block gold" id="pPagar">💳 Pagar con link o transferencia</button>') + '</div>';
+          '<button class="block gold" id="pPagar">' + (cx && !(+pr.mensual >= 1) && !(+pr.anual >= 1) ? '🎁 Activar Premium gratis (promoción)' : '💳 Pagar con link o transferencia') + '</button>')  // G203 #22: precio $0 → se activa sin pagar + '</div>';
     if ($('pPagar')) $('pPagar').onclick = () => CFX_PAGOS.abrir({ rpc, alPagar: verPlan });
   }
 
