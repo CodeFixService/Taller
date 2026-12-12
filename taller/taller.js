@@ -1385,6 +1385,7 @@
         '<li><div class="grow"><b>' + esc(r.nombre) + '</b><div class="sub">' + (r.bici ? '🚲 ' + esc(r.bici) + ' · ' : '') + (r.estado === 'lista' ? '✅ Lista' : '🎉 Entregada sin cobrar') + '</div></div>' +
         '<button class="small okb" type="button" data-cobrar="' + r.id + '" data-monto="' + r.a_pagar + '">💵 ' + plata(r.a_pagar) + '</button></li>').join('') + '</ul></div>' : '') +
       '<div class="card" id="kCaja"><h2>💵 Caja: abrir y cerrar</h2><div id="kCierre"></div></div>' +  // G198 #20: caja universal del núcleo (CFX_CIERRE)
+      (P.dueno && window.CFX_CONTADOR ? '<div class="card" id="kContador"></div>' : '') +  // G205 b 🧮 link para el contador (núcleo)
       '<div class="card"><h2>📊 Cierre del día</h2><label for="kF">Día</label><input type="date" id="kF" value="' + c.fecha + '" max="' + c.hoy + '">' +
         '<div class="stats" style="margin-top:10px;grid-template-columns:1fr 1fr">' + CAJA_M.map((x) => '<div class="card"><span>' + x[1] + '</span><b>' + plata(m[x[0]]) + '</b></div>').join('') +
         '<div class="card"><span>🧾 Total (' + m.n + ')</span><b>' + plata(m.total) + '</b></div></div>' +
@@ -1401,6 +1402,7 @@
       grupos: [{ k: 'medio', t: 'Medio', op: CAJA_M, auto: true }, { k: 'tipo', t: 'Tipo', op: [['orden', '🔧 Orden'], ['mostrador', '🛒 Mostrador']] }],
       orden: [['', 'Por hora'], ['monto', 'Mayor monto']] });
     if (window.CFX_CIERRE) CFX_CIERRE.montar(z.querySelector('#kCierre'), { rpc });
+    if (z.querySelector('#kContador')) CFX_CONTADOR.panel(z.querySelector('#kContador'), { rpc, probar: ofrecer });
     z.querySelector('#kF').onchange = (e) => { cajaF = e.target.value || null; verCaja(); };
     z.querySelector('#kVender').onclick = () => ventaMostrador(verCaja);
     const cp = z.querySelector('#kCopiar');
